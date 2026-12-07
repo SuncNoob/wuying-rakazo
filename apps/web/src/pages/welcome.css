@@ -196,6 +196,17 @@
   font-size: 0.9375rem;
 }
 
+.rk-header-link {
+  padding: 8px 6px;
+  color: var(--rk-on-cobalt-soft);
+  font-size: 0.9375rem;
+  text-decoration: none;
+}
+
+.rk-header-link:hover {
+  color: var(--rk-on-cobalt);
+}
+
 /* Hero --------------------------------------------------------------------- */
 
 .rk-hero {

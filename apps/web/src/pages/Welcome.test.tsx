@@ -55,6 +55,22 @@ it("introduces the service in the app's language and leads to sign in", () => {
   );
 });
 
+it("links to the docs in the page's language, above and below", () => {
+  const docs = () =>
+    [...container.querySelectorAll<HTMLAnchorElement>("header a, footer a")]
+      .filter((link) => link.textContent === "Docs" || link.textContent === "文档")
+      .map((link) => link.getAttribute("href"));
+  expect(docs()).toEqual([
+    expect.stringMatching(/\/docs\/rakazo-com-cn\.md$/),
+    expect.stringMatching(/\/docs\/rakazo-com-cn\.md$/),
+  ]);
+  act(() => button("中文").click());
+  expect(docs()).toEqual([
+    expect.stringMatching(/\/docs\/zh-CN\/README\.md$/),
+    expect.stringMatching(/\/docs\/zh-CN\/README\.md$/),
+  ]);
+});
+
 it("switches the page and the app to Chinese", () => {
   act(() => button("中文").click());
   expect(container.querySelector("h1")?.textContent).toBe("招一个 Bot 同事");

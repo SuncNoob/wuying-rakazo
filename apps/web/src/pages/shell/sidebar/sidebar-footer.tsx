@@ -29,6 +29,7 @@ import {
 import { useLayoutEffect, useRef, useState } from "react";
 import { useSidebarUpdate } from "../../../components/DesktopUpdates";
 import { IconTooltip } from "../../../components/IconTooltip";
+import { docsUrl } from "../../../lib/docs-url";
 import { getActiveUiLocale } from "../../../lib/locale/i18n";
 import type { Organization } from "../../../lib/spaces/organizations";
 
@@ -63,9 +64,6 @@ type Props = {
   onSwitchOrganization?: (organization: Organization) => void;
   onCreateOrganization?: () => void;
 };
-
-/** This edition's own docs: the quick start, or the Chinese index for a Chinese reader. */
-const DOCS = "https://github.com/SuncNoob/wuying-rakazo/blob/main/docs";
 
 // Marks are 24px wide, overlap by 2px, and need 2px for the outer ring.
 export function sidebarMarkCount(availableWidth: number) {
@@ -276,7 +274,7 @@ export function SidebarFooter({
             {docsHidden ? null : (
               <a
                 className={`${buttonVariants({ variant: "ghost", size: "lg" })} w-full justify-start gap-2.5 font-normal`}
-                href={`${DOCS}/${getActiveUiLocale().startsWith("zh") ? "zh-CN/README.md" : "rakazo-com-cn.md"}`}
+                href={docsUrl(getActiveUiLocale().startsWith("zh"))}
                 target="_blank"
                 rel="noreferrer"
               >

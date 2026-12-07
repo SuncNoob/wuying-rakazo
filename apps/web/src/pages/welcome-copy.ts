@@ -126,6 +126,7 @@ export const COPY = {
   brand: { zh: "Rakazo × 无影", en: "Rakazo × Wuying" },
   language: { zh: "语言", en: "Language" },
   signIn: { zh: "登录", en: "Sign in" },
+  docs: { zh: "文档", en: "Docs" },
   signUp: { zh: "注册账号", en: "Create account" },
   headline: { zh: "招一个 Bot 同事", en: "Hire a bot coworker" },
   lede: {
