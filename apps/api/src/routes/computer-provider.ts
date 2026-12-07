@@ -10,6 +10,7 @@ import {
   updateAccountComputerSettings,
   updateComputerProviderSettings,
 } from "../computers/computer-provider-config.js";
+import { moveAccountComputers } from "./computer.js";
 import type { RouterContext } from "./context.js";
 
 export function computerProviderRoutes(ctx: RouterContext) {
@@ -26,9 +27,11 @@ export function computerProviderRoutes(ctx: RouterContext) {
         get: authed.computerProvider.account.get.handler(({ context }) =>
           getAccountComputerSettings(deps, context.actor),
         ),
-        update: authed.computerProvider.account.update.handler(({ context, input }) =>
-          updateAccountComputerSettings(deps, context.actor, input),
-        ),
+        update: authed.computerProvider.account.update.handler(async ({ context, input }) => {
+          const settings = await updateAccountComputerSettings(deps, context.actor, input);
+          await moveAccountComputers(ctx, context.actor);
+          return settings;
+        }),
         signIn: {
           begin: authed.computerProvider.account.signIn.begin.handler(({ context, input }) =>
             beginAccountComputerSignIn(deps, context.actor, input.provider),
@@ -45,9 +48,11 @@ export function computerProviderRoutes(ctx: RouterContext) {
         choices: authed.computerProvider.cloud.choices.handler(({ context }) =>
           listCloudComputerChoices(deps, context.actor),
         ),
-        save: authed.computerProvider.cloud.save.handler(({ context, input }) =>
-          saveCloudComputer(deps, context.actor, input),
-        ),
+        save: authed.computerProvider.cloud.save.handler(async ({ context, input }) => {
+          const saved = await saveCloudComputer(deps, context.actor, input);
+          await moveAccountComputers(ctx, context.actor);
+          return saved;
+        }),
         remove: authed.computerProvider.cloud.remove.handler(({ context, input }) =>
           removeCloudComputer(deps, context.actor, input.id),
         ),
