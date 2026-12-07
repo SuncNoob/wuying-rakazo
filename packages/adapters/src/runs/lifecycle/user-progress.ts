@@ -25,17 +25,26 @@ export function narrationStatusLine(text: string): string {
 export const STEERING_RESETS_MAX_PER_RUN = 3;
 export const STEERING_RESET_MIN_GAP_MS = 60_000;
 
-/** Cap on durable interim chat messages (message_user + promoted narration) per run. */
-export const MID_TURN_PROGRESS_MAX_PER_RUN = 3;
+/** Durable interim chat messages (message_user + promoted narration) a run may post at will. */
+export const MID_TURN_PROGRESS_FIRST_FEW = 3;
+
+/** Past those, a run that is still going may post one more this long after its last. */
+export const MID_TURN_PROGRESS_LATER_GAP_MS = 3 * 60_000;
 
 /**
  * Whether the run may post another durable interim chat message right now.
  * Short turns stay silent in durable chat; long turns keep a few replyable
- * beats without flooding the thread.
+ * beats without flooding the thread, and work that goes on for many minutes
+ * keeps saying where it is.
  */
-export function midTurnProgressBudgetAllows(publishedCount: number, turnAgeMs: number): boolean {
+export function midTurnProgressBudgetAllows(
+  publishedCount: number,
+  turnAgeMs: number,
+  sinceLastMs = 0,
+): boolean {
+  if (turnAgeMs < MID_TURN_PROGRESS_MIN_TURN_AGE_MS) return false;
   return (
-    publishedCount < MID_TURN_PROGRESS_MAX_PER_RUN && turnAgeMs >= MID_TURN_PROGRESS_MIN_TURN_AGE_MS
+    publishedCount < MID_TURN_PROGRESS_FIRST_FEW || sinceLastMs >= MID_TURN_PROGRESS_LATER_GAP_MS
   );
 }
 

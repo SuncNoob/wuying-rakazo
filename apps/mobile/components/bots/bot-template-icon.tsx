@@ -11,6 +11,9 @@ const SYMBOLS: Record<string, TemplateSymbol> = {
   "inbox-triage": { ios: "tray", android: "file-tray-outline" },
   "pr-reviewer": { ios: "arrow.triangle.pull", android: "git-pull-request-outline" },
   "topic-watch": { ios: "binoculars", android: "telescope-outline" },
+  "research-assistant": { ios: "doc.text.magnifyingglass", android: "flask-outline" },
+  "blender-modeler": { ios: "cube", android: "cube-outline" },
+  "video-maker": { ios: "film", android: "film-outline" },
 };
 
 /** The mark for bot templates as a whole. */

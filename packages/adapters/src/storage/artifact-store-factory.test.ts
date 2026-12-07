@@ -10,6 +10,7 @@ import {
   createArtifactStore,
   DeploymentArtifactStore,
   ObjectArtifactStore,
+  objectArtifactsOverBytes,
 } from "./artifact-store-factory.js";
 import type { ArtifactKeys } from "./artifacts.js";
 import { LocalArtifactStore } from "./artifacts.js";
@@ -103,6 +104,44 @@ describe("object artifacts", () => {
     );
     await routed.remove(old.id, context());
     await expect(local.get(old.id, context())).rejects.toThrow();
+  });
+
+  it("sends only artifacts over the set size to object storage and reads both back", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "artifact-routing-"));
+    dirs.push(root);
+    const { store: remote, storage, keys } = setup();
+    const routed = new DeploymentArtifactStore(
+      new LocalArtifactStore(root, keys),
+      remote,
+      undefined,
+      100,
+    );
+    const atLimit = Buffer.alloc(100, 1);
+    const over = Buffer.alloc(101, 2);
+    const small = await routed.put(artifact(atLimit), context());
+    const large = await routed.put(artifact(over), context());
+    expect(small.id).not.toMatch(/^object:/);
+    expect(large.id).toMatch(/^object:/);
+    expect(storage.objects.size).toBe(1);
+    expect(await readdir(path.join(root, "artifacts", context().spaceId))).toEqual([small.id]);
+    expect(await routed.get(small.id, context())).toEqual(new Uint8Array(atLimit));
+    expect(await routed.get(large.id, context())).toEqual(new Uint8Array(over));
+    await routed.remove(small.id, context());
+    await routed.remove(large.id, context());
+    expect(storage.objects.size).toBe(0);
+  });
+
+  it("reads the size from megabytes, and refuses one that is no size", () => {
+    expect(objectArtifactsOverBytes({})).toBeUndefined();
+    expect(objectArtifactsOverBytes({ OBJECT_STORAGE_ARTIFACTS_OVER_MB: " " })).toBeUndefined();
+    expect(objectArtifactsOverBytes({ OBJECT_STORAGE_ARTIFACTS_OVER_MB: "50" })).toBe(
+      50 * 1024 * 1024,
+    );
+    expect(objectArtifactsOverBytes({ OBJECT_STORAGE_ARTIFACTS_OVER_MB: "0" })).toBe(0);
+    for (const value of ["50MB", "-1", "NaN"])
+      expect(() => objectArtifactsOverBytes({ OBJECT_STORAGE_ARTIFACTS_OVER_MB: value })).toThrow(
+        "OBJECT_STORAGE_ARTIFACTS_OVER_MB",
+      );
   });
 
   it("keeps local storage optional and refuses unencrypted object storage", () => {

@@ -125,7 +125,7 @@ export function ModelSettingsOverlay({
           }))
         : []),
     ],
-    (entry) => entry.id,
+    (entry) => (entry.baseUrl ? "" : entry.id),
     (entry) => entry.name,
   );
   const providers = allProviders.filter((entry) =>

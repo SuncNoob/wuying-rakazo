@@ -24,6 +24,21 @@ describe("connector tool labels", () => {
   const tools = new Map([search, batch].map((tool) => [tool.name, tool]));
   const args = { tools: [{ tool_slug: "POSTIZ_LIST_POSTS", arguments: {} }] };
 
+  it("says what a media tool is making", () => {
+    expect(describeToolActivity("generate_image", { prompt: "a fox\n in snow" })).toBe(
+      "Generating image: a fox in snow",
+    );
+    expect(describeToolActivity("generate_video", { prompt: "a fox runs" })).toBe(
+      "Generating video: a fox runs",
+    );
+    expect(describeToolActivity("generate_video", { jobId: "job-1" })).toBe(
+      "Checking on the video",
+    );
+    expect(describeToolActivity("generate_speech", { text: "Hello there" })).toBe(
+      "Generating speech: Hello there",
+    );
+  });
+
   it("finds a tool under the name the model calls it", () => {
     const renamed: ConnectorTool = { ...search, name: "VENDOR SEARCH" };
     const byAgentName = agentToolDefinitions([renamed]);

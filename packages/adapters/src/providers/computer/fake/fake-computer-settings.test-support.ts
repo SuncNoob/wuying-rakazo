@@ -34,6 +34,10 @@ export const computerProviderRegistry: readonly SettingsComputerProvider[] = [
       return {};
     },
     signedInOptions: (accessToken) => ({ accessToken }),
+    mcpGateway: {
+      endpoint: "https://gateway.example.com/mcp",
+      token: async (values) => ({ token: `gateway-token-for-${values.desktopId}` }),
+    },
   },
   {
     id: "test-cloud",
@@ -77,7 +81,7 @@ export function computerProviderDescriptors(
 ) {
   return computerProviderRegistry
     .filter((entry) => !perAccount || entry.capabilities.perAccount)
-    .map(({ id, displayName, capabilities, fields }) => ({
+    .map(({ id, displayName, capabilities, fields, mcpGateway }) => ({
       id,
       displayName,
       capabilities: {
@@ -85,5 +89,6 @@ export function computerProviderDescriptors(
         signIn: perAccount && capabilities.perAccount && signIn(id),
       },
       fields,
+      ...(mcpGateway ? { mcpEndpoint: mcpGateway.endpoint } : {}),
     }));
 }

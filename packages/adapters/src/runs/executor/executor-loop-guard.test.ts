@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ComputerLifecycleModule from "../../computers/computer-lifecycle.js";
+import { MAX_REPEATED_TOOL_FAILURES } from "../turn/tool-failure-streak.js";
 import { isLoopGuardStopText, MAX_CONSECUTIVE_OVER_LIMIT_ACTION_CALLS } from "../turn/tool-loop.js";
 
 const provisionComputer = vi.hoisted(() => vi.fn());
@@ -64,7 +65,13 @@ type Answer = { text?: string; calls?: Array<{ name: string; args: object }> };
  */
 async function runLoop(
   answer: (request: number) => Answer,
-  { listing = (_call: number) => [REPORT], learning = false, finalized = true } = {},
+  {
+    listing = (_call: number) => [REPORT],
+    learning = false,
+    finalized = true,
+    // How many times a worker picks the run up; each is one attempt.
+    attempts = 1,
+  } = {},
 ) {
   vi.stubEnv("RAKAZO_LOCAL_MODELS", "example-model");
   vi.stubEnv("RAKAZO_LOCAL_VISION_MODELS", "example-model");
@@ -354,7 +361,9 @@ async function runLoop(
   } as unknown as Parameters<typeof createRunExecutor>[0]);
 
   try {
-    await executor.continueRun(run.id, "worker-1");
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
+      await executor.continueRun(run.id, "worker-1");
+    }
   } finally {
     server.close();
     server.closeAllConnections();
@@ -490,14 +499,23 @@ describe("repeated identical tool calls through the run loop", () => {
     expect(isLoopGuardStopText(finalText)).toBe(false);
   }, 30_000);
 
-  it("keeps going when the model writes before each repeat", async () => {
-    const { requests, finalText } = await runLoop(
+  it("keeps going when the model writes before each repeat, until the failure repeats too often", async () => {
+    const { requests, finalText, finalizeRun } = await runLoop(
       () => ({ text: "Checking the download again.", calls: [LISTING] }),
       { listing: unreadable },
     );
 
-    expect(requests).toHaveLength(REQUEST_CAP + 1);
+    // Writing starts the same-input count over, so only the failure count ends this run. The
+    // stop lands while the runtime may already be sending the next request.
+    expect(requests.length).toBeGreaterThanOrEqual(MAX_REPEATED_TOOL_FAILURES);
+    expect(requests.length).toBeLessThanOrEqual(MAX_REPEATED_TOOL_FAILURES + 1);
     expect(isLoopGuardStopText(finalText)).toBe(false);
+    expect(finalizeRun).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        outcome: "failed",
+        error: `List files failed ${MAX_REPEATED_TOOL_FAILURES} times in a row: permission denied`,
+      }),
+    );
   }, 30_000);
 
   it("counts identical calls in one answer once", async () => {
@@ -542,4 +560,32 @@ describe("one tool getting the same answer through the run loop", () => {
     expect(requests).toHaveLength(REQUEST_CAP + 1);
     expect(isLoopGuardStopText(finalText)).toBe(false);
   }, 30_000);
+});
+
+describe("a computer that refuses every start through the run loop", () => {
+  // Each attempt asks the model, whose first call finds the computer busy, and is queued again.
+  const busyComputer = (attempts: number) => {
+    provisionComputer.mockImplementation(async () => {
+      const { ComputerBusyError } = await import("../../computers/computer-lifecycle.js");
+      throw new ComputerBusyError();
+    });
+    return runLoop(() => ({ calls: [LISTING] }), { attempts });
+  };
+
+  it("keeps waiting for a computer that is busy for a while", async () => {
+    const { requests, finalizeRun } = await busyComputer(MAX_REPEATED_TOOL_FAILURES - 1);
+    expect(requests).toHaveLength(MAX_REPEATED_TOOL_FAILURES - 1);
+    expect(finalizeRun).not.toHaveBeenCalled();
+  });
+
+  it("fails the run once the same call has failed the same way too many times", async () => {
+    const { requests, finalizeRun } = await busyComputer(MAX_REPEATED_TOOL_FAILURES);
+    expect(requests).toHaveLength(MAX_REPEATED_TOOL_FAILURES);
+    expect(finalizeRun).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        outcome: "failed",
+        error: `List files failed ${MAX_REPEATED_TOOL_FAILURES} times in a row: Computer is busy`,
+      }),
+    );
+  });
 });

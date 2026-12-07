@@ -8,7 +8,12 @@ import { act } from "react";
 import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { SCREEN_FRAME_LOAD_TIMEOUT_MS, screenFrames } from "../../../lib/computers/computer-screen";
+import type { ComputerScreenResult } from "../../../lib/computers/computer-screen";
+import {
+  LEFT_SCREEN_SESSION_GRACE_MS,
+  SCREEN_FRAME_LOAD_TIMEOUT_MS,
+  screenFrames,
+} from "../../../lib/computers/computer-screen";
 
 vi.mock("@lingui/react/macro", () => ({
   Trans: ({ children }: { children: ReactNode }) => children,
@@ -33,13 +38,18 @@ let container: HTMLDivElement;
 let root: Root;
 let state: ComputerState;
 let codes = 0;
-type ScreenAnswer = { url: string; singleUseSignIn?: { screen: string } };
+type ScreenAnswer = { url: string } & Pick<ComputerScreenResult, "singleUseSignIn">;
 /** What the server answers for a screen whose sign-in works once: it says so beside the URL. */
 const singleUseScreen = (signIn: string, view: "view" | "control" = "view"): ScreenAnswer => ({
   url: `embedded-screen://desktop?code=${signIn}&view_only=${view === "view"}`,
   singleUseSignIn: { screen: `desktop-1:${view}` },
 });
 const nextSingleUseScreen = () => singleUseScreen(`code-${++codes}`);
+/** The same from a provider that can tell whether someone is connected to the screen. */
+const sessionScreen = (connected: boolean, view: "view" | "control" = "view"): ScreenAnswer => ({
+  url: singleUseScreen(`code-${++codes}`, view).url,
+  singleUseSignIn: { screen: `desktop-1:${view}`, session: { id: "desktop-1", connected } },
+});
 let screenAnswer: () => ScreenAnswer = nextSingleUseScreen;
 const screenUrl = vi.fn(async () => screenAnswer());
 /** The bot whose chat is open, and the screen each render drew for it. */
@@ -103,7 +113,7 @@ beforeEach(async () => {
   document.body.append(container);
   root = createRoot(container);
   await act(async () => root.render(<Harness />));
-  // The screen is read only while the full computer window is open.
+  // Most cases below are about the screen in the full computer window.
   await act(async () => state.setComputerOpen(true));
 });
 
@@ -168,9 +178,61 @@ it("shows a single-use screen's error only after its reloads stop connecting", a
   expect(state.screenLoadError).toBe("Could not connect to the computer screen");
 });
 
+it("says the screen is connected only while its page reports the picture up", async () => {
+  await read();
+  expect(state.screenConnected).toBe(false);
+  await report("connecting");
+  expect(state.screenConnected).toBe(false);
+  await report("connected");
+  expect(state.screenConnected).toBe(true);
+  // A drop is progress again, and so is the fresh frame that replaces it.
+  await report("disconnected");
+  expect(state.screenConnected).toBe(false);
+});
+
 it("never caches a single-use screen URL", async () => {
   await read();
   expect(state.computerCacheRef.current.get("bot-1")?.screenUrl).toBeNull();
+});
+
+/** The frame as the computer window draws it: gone once the window closes. */
+function WindowHarness({ panel }: { panel: "settings" | null }) {
+  state = useComputerState({
+    rpc: { computer: { screenUrl } } as never,
+    panel,
+    activeId: "bot-1",
+    activeBotId: { current: "bot-1" },
+  });
+  if (!state.computerOpen || !state.screenUrl) return null;
+  return <iframe ref={state.setScreenFrame} title="screen" />;
+}
+
+async function connectInWindow(panel: "settings" | null) {
+  await act(async () => root.render(<WindowHarness panel={panel} />));
+  await act(async () => state.setComputerOpen(true));
+  await act(async () => state.commitComputer({ botId: "bot-1", state: "running" } as never));
+  await read();
+  await report("connected");
+  expect(state.screenUrlLoadedBotId).toBe("bot-1");
+}
+
+it("forgets a single-use screen when its window closes with no bot panel to show it", async () => {
+  await connectInWindow(null);
+  await act(async () => state.setComputerOpen(false));
+  expect(state.screenUrl).toBeNull();
+  // A read that still counted as loaded with no URL would say the screen cannot connect.
+  expect(state.screenUrlLoadedBotId).toBeNull();
+  expect(screenUrl).toHaveBeenCalledTimes(1);
+});
+
+it("reads a fresh single-use screen for the bot panel when the window closes", async () => {
+  await connectInWindow("settings");
+  expect(code()).toBe("code-1");
+  await act(async () => state.setComputerOpen(false));
+  // The window's sign-in is spent; the panel's small screen needs its own.
+  expect(code()).toBe("code-2");
+  expect(state.screenUrlLoadedBotId).toBe("bot-1");
+  expect(screenUrl).toHaveBeenCalledTimes(2);
 });
 
 it("never draws the previous bot's screen for the bot switched to", async () => {
@@ -431,7 +493,7 @@ it("reconnects again after a reconnection cancels a queued retry", async () => {
   });
   expect(screenUrl).toHaveBeenCalledTimes(2);
   expect(code()).toBe("code-2");
-  expect(state.screenLoadError).toBeNull();
+  expect(container.querySelector("iframe")).not.toBeNull();
 });
 
 it("reconnects again after its read ends on an already rejoined screen", async () => {
@@ -513,7 +575,7 @@ it("leaves a reconnected screen showing when its hung read runs out of time", as
   });
   expect(screenUrl).toHaveBeenCalledTimes(3);
   expect(code()).toBe("code-2");
-  expect(state.screenLoadError).toBeNull();
+  expect(container.querySelector("iframe")).not.toBeNull();
 });
 
 it("keeps a newer read's answer when the hung reconnect read runs out of time", async () => {
@@ -1068,6 +1130,240 @@ it("reads the screen for the live event of a takeover that failed", async () => 
   expect(state.computerError).toBeTruthy();
 });
 
+it("drops the old machine's screen when the bot moves to another cloud computer", async () => {
+  const refreshThread = vi.fn(async () => ({}) as never);
+  const rpc = { computer: { screenUrl } } as never;
+  function Controls({ cloudComputerId }: { cloudComputerId: string | null }) {
+    state = useComputerState({
+      rpc,
+      panel: "settings",
+      activeId: "bot-1",
+      activeBotId: { current: "bot-1" },
+    });
+    useComputerControls({
+      rpc,
+      state,
+      panel: "settings",
+      active: { id: "bot-1", cloudComputerId } as never,
+      bots: [],
+      botsRef: { current: [] },
+      activeBotId: { current: "bot-1" },
+      activeGroupId: { current: undefined },
+      runStatus: undefined,
+      sandboxProvider: undefined,
+      refreshThread,
+      refreshGroupThread: vi.fn(),
+      onUpgrade: vi.fn(),
+      onSendError: vi.fn(),
+    });
+    return null;
+  }
+  await act(async () => root.render(<Controls cloudComputerId={null} />));
+  await act(async () => state.setScreenUrl("embedded-screen://desktop?code=old"));
+  expect(refreshThread).not.toHaveBeenCalled();
+
+  // Chosen under the screen: the old machine's picture goes, and the new one is read.
+  await act(async () => root.render(<Controls cloudComputerId="ubuntu" />));
+  expect(state.screenUrl).toBeNull();
+  expect(refreshThread).toHaveBeenCalledTimes(1);
+  expect(refreshThread).toHaveBeenCalledWith("bot-1", undefined, { readScreen: true });
+
+  // The same choice again reads nothing new.
+  await act(async () => root.render(<Controls cloudComputerId="ubuntu" />));
+  expect(refreshThread).toHaveBeenCalledTimes(1);
+});
+
+it("switches the bot panel's screen to the cloud computer the bot moves to", async () => {
+  const rpc = { computer: { screenUrl } } as never;
+  let machine = "windows";
+  screenAnswer = () => ({
+    url: `embedded-screen://desktop?desktop_id=${machine}&code=${++codes}`,
+    singleUseSignIn: { screen: `${machine}:view` },
+  });
+  // The thread refresh as the shell runs it: the bot's computer first, then its screen.
+  const refreshThread = vi.fn(async (botId: string) => {
+    state.commitComputer({ botId, state: "running" } as never);
+    await state.refreshComputerScreen(botId);
+    return {} as never;
+  });
+  function Controls({ cloudComputerId }: { cloudComputerId: string | null }) {
+    state = useComputerState({
+      rpc,
+      panel: "settings",
+      activeId: "bot-1",
+      activeBotId: { current: "bot-1" },
+    });
+    useComputerControls({
+      rpc,
+      state,
+      panel: "settings",
+      active: { id: "bot-1", cloudComputerId } as never,
+      bots: [],
+      botsRef: { current: [] },
+      activeBotId: { current: "bot-1" },
+      activeGroupId: { current: undefined },
+      runStatus: undefined,
+      sandboxProvider: undefined,
+      refreshThread,
+      refreshGroupThread: vi.fn(),
+      onUpgrade: vi.fn(),
+      onSendError: vi.fn(),
+    });
+    // The panel's small screen.
+    if (state.computerOpen || !state.screenUrl) return null;
+    return <iframe key={state.screenFrameKey} ref={state.setScreenFrame} title="screen" />;
+  }
+  await act(async () => root.render(<Controls cloudComputerId={null} />));
+  await act(async () => state.setComputerOpen(false));
+  await act(async () => state.commitComputer({ botId: "bot-1", state: "running" } as never));
+  expect(state.screenUrl).toContain("desktop_id=windows");
+  await report("connected");
+
+  // Another machine is chosen under the screen: its screen replaces the one showing.
+  machine = "ubuntu";
+  await act(async () => root.render(<Controls cloudComputerId="ubuntu" />));
+  expect(state.screenUrl).toContain("desktop_id=ubuntu");
+  expect(state.screenUrlLoadedBotId).toBe("bot-1");
+});
+
+/** The controls as the shell wires them, with the bot's machine set by the test. */
+function chosenComputerHarness() {
+  const boot = vi.fn(async () => ({ botId: "bot-1", state: "running" }) as never);
+  const rpc = { computer: { screenUrl, boot } } as never;
+  let machineState = "stopped";
+  let onChosen: (botId: string) => void = () => undefined;
+  // The thread refresh as the shell runs it: the bot's computer first, then its screen.
+  const refreshThread = vi.fn(
+    async (botId: string, _signal?: AbortSignal, options?: { readScreen?: boolean }) => {
+      state.commitComputer({ botId, state: machineState } as never);
+      if (options?.readScreen !== false) await state.refreshComputerScreen(botId);
+      return {} as never;
+    },
+  );
+  function Controls({ cloudComputerId }: { cloudComputerId: string | null }) {
+    state = useComputerState({
+      rpc,
+      panel: "settings",
+      activeId: "bot-1",
+      activeBotId: { current: "bot-1" },
+    });
+    onChosen = useComputerControls({
+      rpc,
+      state,
+      panel: "settings",
+      active: { id: "bot-1", cloudComputerId } as never,
+      bots: [],
+      botsRef: { current: [] },
+      activeBotId: { current: "bot-1" },
+      activeGroupId: { current: undefined },
+      runStatus: undefined,
+      sandboxProvider: undefined,
+      refreshThread,
+      refreshGroupThread: vi.fn(),
+      onUpgrade: vi.fn(),
+      onSendError: vi.fn(),
+    }).onCloudComputerChosen;
+    return null;
+  }
+  return {
+    boot,
+    Controls,
+    machine: (next: string) => {
+      machineState = next;
+    },
+    choose: () => onChosen("bot-1"),
+  };
+}
+
+it("starts a cloud computer that is off when it is chosen under the screen", async () => {
+  const { boot, Controls, machine, choose } = chosenComputerHarness();
+  await act(async () => root.render(<Controls cloudComputerId={null} />));
+  await act(async () => state.setComputerOpen(false));
+  screenUrl.mockClear();
+
+  // Never started here, so nothing would show until Wake was pressed.
+  machine("stopped");
+  choose();
+  boot.mockImplementationOnce(async () => {
+    machine("running");
+    return { botId: "bot-1", state: "running" } as never;
+  });
+  await act(async () => root.render(<Controls cloudComputerId="own" />));
+  expect(boot).toHaveBeenCalledExactlyOnceWith({ botId: "bot-1" });
+  expect(state.computer?.state).toBe("running");
+  expect(code()).not.toBeNull();
+});
+
+it("asks the server to start a running cloud computer when it is chosen, which moves it if it must", async () => {
+  const { boot, Controls, machine, choose } = chosenComputerHarness();
+  await act(async () => root.render(<Controls cloudComputerId={null} />));
+  await act(async () => state.setComputerOpen(false));
+  // It may still run on the machine the bot used before; only the server can tell.
+  machine("running");
+  choose();
+  await act(async () => root.render(<Controls cloudComputerId="own" />));
+  expect(boot).toHaveBeenCalledExactlyOnceWith({ botId: "bot-1" });
+  // A running computer is not shown as booting while the server answers.
+  expect(state.bootingBotId).toBeNull();
+  expect(code()).not.toBeNull();
+});
+
+it("never starts a cloud computer the bot was moved to from somewhere else", async () => {
+  const { boot, Controls, machine } = chosenComputerHarness();
+  await act(async () => root.render(<Controls cloudComputerId={null} />));
+  await act(async () => state.setComputerOpen(false));
+  machine("stopped");
+  await act(async () => root.render(<Controls cloudComputerId="own" />));
+  expect(boot).not.toHaveBeenCalled();
+  expect(state.computer?.state).toBe("stopped");
+});
+
+it("reads the running computer's screen while the bot panel shows, and none while it is hidden", async () => {
+  const rpc = { computer: { screenUrl } } as never;
+  function Controls({ panel }: { panel: "settings" | null }) {
+    state = useComputerState({
+      rpc,
+      panel,
+      activeId: "bot-1",
+      activeBotId: { current: "bot-1" },
+    });
+    useComputerControls({
+      rpc,
+      state,
+      panel,
+      active: { id: "bot-1", cloudComputerId: null } as never,
+      bots: [],
+      botsRef: { current: [] },
+      activeBotId: { current: "bot-1" },
+      activeGroupId: { current: undefined },
+      runStatus: undefined,
+      sandboxProvider: undefined,
+      refreshThread: vi.fn(async () => ({}) as never),
+      refreshGroupThread: vi.fn(),
+      onUpgrade: vi.fn(),
+      onSendError: vi.fn(),
+    });
+    return null;
+  }
+  await act(async () => root.render(<Controls panel={null} />));
+  await act(async () => state.commitComputer({ botId: "bot-1", state: "stopped" } as never));
+  await act(async () => root.render(<Controls panel="settings" />));
+  // An asleep computer has no screen, and reading one must not wake it.
+  expect(screenUrl).not.toHaveBeenCalled();
+
+  // It comes up under the open panel: the panel shows its screen without being asked.
+  await act(async () => state.commitComputer({ botId: "bot-1", state: "running" } as never));
+  expect(screenUrl).toHaveBeenCalledTimes(1);
+  expect(code()).toBe("code-1");
+
+  // Out of sight, nothing is read; showing the panel again reads the screen again.
+  await act(async () => root.render(<Controls panel={null} />));
+  await act(async () => state.refreshComputerScreen("bot-1"));
+  expect(screenUrl).toHaveBeenCalledTimes(1);
+  await act(async () => root.render(<Controls panel="settings" />));
+  expect(screenUrl).toHaveBeenCalledTimes(2);
+});
+
 it("offers Upgrade instead of a retry once the computer hours are spent", async () => {
   const onUpgrade = vi.fn();
   function Controls() {
@@ -1136,4 +1432,210 @@ it("offers Recover for a computer that failed to boot", async () => {
   await act(async () => state.commitComputer({ state: "error", kind: "browser" } as never));
   const buttons = [...container.querySelectorAll("button")].map((button) => button.textContent);
   expect(buttons).toEqual(["Retry screen", "Recover computer"]);
+});
+
+it("reconnects a screen that dropped while the tab was hidden once the user comes back", async () => {
+  const rpc = { computer: { screenUrl } } as never;
+  function Controls() {
+    state = useComputerState({
+      rpc,
+      panel: "settings",
+      activeId: "bot-1",
+      activeBotId: { current: "bot-1" },
+    });
+    useComputerControls({
+      rpc,
+      state,
+      panel: "settings",
+      active: { id: "bot-1", cloudComputerId: null } as never,
+      bots: [],
+      botsRef: { current: [] },
+      activeBotId: { current: "bot-1" },
+      activeGroupId: { current: undefined },
+      runStatus: undefined,
+      sandboxProvider: undefined,
+      refreshThread: vi.fn(async () => ({}) as never),
+      refreshGroupThread: vi.fn(),
+      onUpgrade: vi.fn(),
+      onSendError: vi.fn(),
+    });
+    if (!state.screenUrl || state.screenLoadError) return null;
+    return <iframe key={state.screenFrameKey} ref={state.setScreenFrame} title="screen" />;
+  }
+  const visibility = async (value: "visible" | "hidden") => {
+    Object.defineProperty(document, "visibilityState", { value, configurable: true });
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+  };
+  await act(async () => root.render(<Controls />));
+  await act(async () => state.commitComputer({ botId: "bot-1", state: "running" } as never));
+  expect(code()).toBe("code-1");
+  await report("connected");
+
+  // Another viewer takes the desktop while this tab is in the background: it lets it go.
+  await visibility("hidden");
+  await report("disconnected");
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(60_000);
+  });
+  expect(container.querySelector("iframe")).toBeNull();
+  expect(screenUrl).toHaveBeenCalledTimes(1);
+
+  // Coming back signs in again by itself.
+  await visibility("visible");
+  expect(screenUrl).toHaveBeenCalledTimes(2);
+  expect(code()).toBe("code-2");
+  expect(container.querySelector("iframe")).not.toBeNull();
+
+  // A connected screen is left alone when the tab comes and goes.
+  await report("connected");
+  await visibility("hidden");
+  await visibility("visible");
+  expect(screenUrl).toHaveBeenCalledTimes(2);
+});
+
+/** The hook with its controls, drawn as the bot panel draws a running computer. */
+async function renderControls() {
+  const heartbeat = vi.fn(async () => ({ ok: true }));
+  const rpc = { computer: { screenUrl, heartbeat } } as never;
+  function Controls() {
+    state = useComputerState({
+      rpc,
+      panel: "settings",
+      activeId: "bot-1",
+      activeBotId: { current: "bot-1" },
+    });
+    const controls = useComputerControls({
+      rpc,
+      state,
+      panel: "settings",
+      active: { id: "bot-1", cloudComputerId: null } as never,
+      bots: [],
+      botsRef: { current: [] },
+      activeBotId: { current: "bot-1" },
+      activeGroupId: { current: undefined },
+      runStatus: undefined,
+      sandboxProvider: undefined,
+      refreshThread: vi.fn(async () => ({}) as never),
+      refreshGroupThread: vi.fn(),
+      onUpgrade: vi.fn(),
+      onSendError: vi.fn(),
+    });
+    if (!state.screenUrl || state.screenLoadError) return <>{controls.computerScreenError}</>;
+    return <iframe key={state.screenFrameKey} ref={state.setScreenFrame} title="screen" />;
+  }
+  await act(async () => root.render(<Controls />));
+  await act(async () => state.commitComputer({ botId: "bot-1", state: "running" } as never));
+}
+
+const button = (label: string) =>
+  [...container.querySelectorAll("button")].find((candidate) => candidate.textContent === label);
+
+async function takenElsewhere() {
+  const frame = container.querySelector("iframe");
+  await act(async () => {
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        data: { rakazoScreen: "disconnected", detail: "taken-elsewhere" },
+        source: frame?.contentWindow,
+      }),
+    );
+  });
+}
+
+it("leaves a screen another window took to that window until asked to reconnect", async () => {
+  await renderControls();
+  await report("connected");
+  await takenElsewhere();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(60_000);
+  });
+  // No reconnect takes it back from the other window.
+  expect(screenUrl).toHaveBeenCalledTimes(1);
+  expect(container.textContent).toContain("The screen is open in another window");
+
+  // Asking for it here signs in again.
+  await act(async () => button("Retry screen")!.click());
+  expect(screenUrl).toHaveBeenCalledTimes(2);
+  expect(code()).toBe("code-2");
+  expect(container.textContent).not.toContain("another window");
+});
+
+it("loads no frame for a screen someone else is connected to until told to take it", async () => {
+  screenAnswer = () => sessionScreen(true);
+  await read();
+  expect(state.screenUrl).toBeNull();
+  expect(state.screenTakenElsewhere).toBe(true);
+  expect(container.querySelector("iframe")).toBeNull();
+  await act(async () => {
+    await state.refreshComputerScreen("bot-1", undefined, true);
+  });
+  expect(code()).toBe("code-2");
+  expect(state.screenTakenElsewhere).toBe(false);
+});
+
+it("never takes its own session for someone else's", async () => {
+  screenAnswer = () => sessionScreen(false);
+  await read();
+  await report("connected");
+  // Taking control signs in again while the provider reports this tab's own session.
+  screenAnswer = () => sessionScreen(true, "control");
+  await read();
+  expect(code()).toBe("code-2");
+  // A closed frame's session is reported a moment longer; opening the screen again is no takeover.
+  screenAnswer = () => sessionScreen(true);
+  await act(async () => state.setScreenUrl(null));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(LEFT_SCREEN_SESSION_GRACE_MS);
+  });
+  await read();
+  expect(code()).toBe("code-3");
+  // Long after, whoever is connected is someone else.
+  await act(async () => state.setScreenUrl(null));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(LEFT_SCREEN_SESSION_GRACE_MS + 1);
+  });
+  await read();
+  expect(state.screenUrl).toBeNull();
+  expect(state.screenTakenElsewhere).toBe(true);
+});
+
+it("asks in the window before taking a screen, and keeps the panel's preview out of it", async () => {
+  screenAnswer = () => sessionScreen(true);
+  await renderControls();
+  // The panel's preview reads the screen and leaves it where it is open.
+  expect(screenUrl).toHaveBeenCalledTimes(1);
+  expect(container.querySelector("iframe")).toBeNull();
+  expect(container.textContent).toContain("The screen is open in another window");
+  expect(button("Open here")).toBeUndefined();
+  expect(button("Retry screen")).toBeDefined();
+
+  await act(async () => state.setComputerOpen(true));
+  expect(container.textContent).toContain("The screen is open in another window");
+  expect(button("Retry screen")).toBeUndefined();
+  await act(async () => button("Cancel")!.click());
+  expect(state.computerOpen).toBe(false);
+  expect(container.querySelector("iframe")).toBeNull();
+
+  await act(async () => state.setComputerOpen(true));
+  await act(async () => button("Open here")!.click());
+  expect(container.querySelector("iframe")).not.toBeNull();
+  expect(container.textContent).not.toContain("another window");
+});
+
+it("leaves a taken screen with its taker when the tab comes back", async () => {
+  screenAnswer = () => sessionScreen(false);
+  await renderControls();
+  await report("connected");
+  await takenElsewhere();
+  screenAnswer = () => sessionScreen(true);
+  await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+  // Coming back looks again, and finds the other window still connected.
+  expect(screenUrl).toHaveBeenCalledTimes(2);
+  expect(container.querySelector("iframe")).toBeNull();
+  expect(container.textContent).toContain("The screen is open in another window");
+  // Retry under that message is the person's word.
+  await act(async () => button("Retry screen")!.click());
+  expect(container.querySelector("iframe")).not.toBeNull();
 });

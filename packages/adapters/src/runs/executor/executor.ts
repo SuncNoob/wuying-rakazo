@@ -24,6 +24,7 @@ import {
 import { retryRunSetup, runEndedForThisWorker } from "../lifecycle/run-lifecycle.js";
 import { resolveConnectedRunModel, resolveRunModel } from "../turn/run-model.js";
 import { runModelTurn } from "../turn/run-model-turn.js";
+import { endToolFailureTracking } from "../turn/tool-failure-streak.js";
 import type { ExecutorDeps } from "./executor-deps.js";
 
 export function createRunExecutor(executorDeps: ExecutorDeps) {
@@ -38,7 +39,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
   // Run-scoped connector state (installed MCP sessions) outlives one attempt
   // but not its run, so the session side owns the lifetime: the connector ends
   // it when this worker observes the run's end, and bounds the rest itself.
-  const endRunConnectorState = (runId: string) => executorDeps.connector?.endRun?.(runId);
+  const endRunConnectorState = (runId: string) => {
+    endToolFailureTracking(runId);
+    executorDeps.connector?.endRun?.(runId);
+  };
   // Every terminal outcome funnels through finalizeRun — completion, failure,
   // the tool-loop stop and pre-turn failures — but only the attempt that still
   // owns the run finalizes it. A fenced-out attempt must not end the run's

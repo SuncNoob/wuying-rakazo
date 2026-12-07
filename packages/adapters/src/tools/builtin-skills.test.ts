@@ -24,8 +24,20 @@ describe("Rakazo skill", () => {
 });
 
 describe("built-in skills", () => {
+  it("have unique names and descriptions short enough for the / picker", () => {
+    const names = BUILTIN_AGENT_SKILLS.map((skill) => skill.name.toLowerCase());
+    expect(new Set(names).size).toBe(names.length);
+    for (const skill of BUILTIN_AGENT_SKILLS) {
+      expect(skill.description.length, skill.name).toBeLessThanOrEqual(72);
+      expect(skill.content.startsWith("---\n")).toBe(true);
+    }
+  });
+
   it("lists each skill with the description the model reads every turn", () => {
-    expect(BUILTIN_AGENT_SKILLS.map(({ name, description }) => ({ name, description }))).toEqual([
+    // This deployment adds its own skills after these two.
+    expect(
+      BUILTIN_AGENT_SKILLS.slice(0, 2).map(({ name, description }) => ({ name, description })),
+    ).toEqual([
       {
         name: "Interrogate",
         description: "Adversarial review of a diff/PR/plan. Review only; never applies fixes.",

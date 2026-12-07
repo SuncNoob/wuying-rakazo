@@ -75,7 +75,8 @@ export async function voiceProviderFor(deps: VoiceDeps, provider: string) {
   });
 }
 
-const SPEAK_TIMEOUT_MS = 60_000;
+/** A queued provider can take over a minute for one sentence. */
+const SPEAK_TIMEOUT_MS = 120_000;
 export const MAX_SPEAK_REQUEST_BYTES = 16 * 1024;
 export const MAX_TRANSCRIBE_REQUEST_BYTES = 4 * Math.ceil(MAX_TRANSCRIBE_BYTES / 3) + 1024;
 
@@ -772,6 +773,7 @@ export async function synthesizeVoice(
           voiceId: target.voiceId,
           apiKey: target.apiKey,
           model: target.cred.speechModel || undefined,
+          interactive: true,
           signal: input.signal,
         },
         voiceContext(actor, input.signal),

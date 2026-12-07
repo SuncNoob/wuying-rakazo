@@ -1,3 +1,4 @@
+import { anyvoiceVoice } from "../providers/voice/anyvoice/anyvoice-voice.js";
 import { cartesiaVoice } from "../providers/voice/cartesia/cartesia-voice.js";
 import { elevenlabsVoice } from "../providers/voice/elevenlabs/elevenlabs-voice.js";
 import { fishAudioVoice } from "../providers/voice/fish-audio/fish-audio-voice.js";
@@ -20,6 +21,7 @@ export const voiceProviders = {
   cartesia: cartesiaVoice,
   "fish-audio": fishAudioVoice,
   xai: xaiVoice,
+  anyvoice: anyvoiceVoice,
   openrouter: openRouterVoice,
   "openai-compatible": openAiCompatibleVoice,
   scripted: scriptedVoice,

@@ -6,11 +6,10 @@ import { runAsSystem } from "@rakazo/db";
 /** The newest saves are kept whatever their day, so a bad last save can be undone at once. */
 const RECENT_HOME_VERSIONS = 2;
 /**
- * The first save of each of this many UTC days is kept too: a computer that saves every few
- * minutes would otherwise push every good copy out within hours of being damaged, and a day's
- * first save is from before anything that went wrong later that day.
+ * The first save of each of this many UTC days is kept too. None here: this deployment keeps only
+ * the newest two saves, to keep the stored homes small.
  */
-const HOME_VERSION_DAYS = 7;
+const HOME_VERSION_DAYS = 0;
 const DAY_MS = 24 * 60 * 60_000;
 /** Only a computer that is not running can have its home replaced. */
 const IDLE_STATES = ["stopped", "suspended", "error"];

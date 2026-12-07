@@ -72,6 +72,42 @@ Looks good. Suggested review: approve.`,
 
 Nothing new on battery recycling.`,
       };
+    case "research-assistant":
+      return {
+        name: t`Research assistant`,
+        summary: t`Literature surveys and data analysis you can check`,
+        sample: t`**Survey ready: 18 papers, all checked**
+
+- Every title and year was read from the paper's own page, not from memory
+- 4 method families, an 11-row comparison table, 5 open questions
+- 2 claims marked as not verified
+
+Files: report.md, sources.json`,
+      };
+    case "blender-modeler":
+      return {
+        name: t`3D modeler`,
+        summary: t`Builds parts in Blender by script and measures them before delivery`,
+        sample: t`**Flange built and measured**
+
+- Bounding box 120 × 120 × 12 mm
+- Volume 115,672 mm³, 0.01% off the target
+- Closed mesh, 7 through holes, 0 non-manifold edges
+
+Files: flange.blend, flange.stl, render.png`,
+      };
+    case "video-maker":
+      return {
+        name: t`Video maker`,
+        summary: t`Short AI videos with voice-over, music and subtitles`,
+        sample: t`**Video ready: 42 seconds, 3 shots**
+
+- 9 generated clips with the same fox in each, described once in a character sheet
+- Narration in two voices, music under it, subtitles burned in
+- 1280 × 720 MP4, 14 MB
+
+Files: moon-lake.mp4, shots.json`,
+      };
     default:
       return template;
   }

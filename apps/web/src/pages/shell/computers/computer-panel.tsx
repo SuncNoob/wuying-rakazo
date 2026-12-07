@@ -2,12 +2,17 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { Bot, ComputerStatus } from "@rakazo/contracts";
 import { computerPreviewPlaceholder } from "@rakazo/i18n/computer-preview";
-import { BotAvatar, Button } from "@rakazo/ui-web";
+import { BotAvatar, Button, Spinner } from "@rakazo/ui-web";
 import { HardDrive, Maximize2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { ComputersUnavailableHint } from "../../../components/computers/ComputersUnavailableHint";
 import { runsOnUserMachine } from "../../../lib/computers/computer-sandbox";
-import { screenFrames, screenIframeSandbox } from "../../../lib/computers/computer-screen";
+import {
+  previewScreenUrl,
+  screenFrames,
+  screenIframeSandbox,
+} from "../../../lib/computers/computer-screen";
+import { ComputerIdleSleep } from "./computer-idle-sleep";
 import { DesktopKindEmptyState } from "./computer-view";
 
 type ComputerPanelProps = {
@@ -19,6 +24,8 @@ type ComputerPanelProps = {
   screenFrameKey?: string;
   heldScreen?: { url: string; key: string } | null;
   screenFrameRef: (frame: HTMLIFrameElement | null) => void;
+  /** The screen is being read or its picture is not up yet. */
+  screenConnecting?: boolean;
   computerScreenError: ReactNode;
   computerBooting: ReactNode;
   booting: boolean;
@@ -68,6 +75,10 @@ export function ComputerPanel({
           </Button>
         </div>
       )}
+      {/* Only this bot's own computer, and only one that can power off, says whether it does. */}
+      {props.computer?.botId === props.bot.id && props.computer.idleSleep !== undefined ? (
+        <ComputerIdleSleep botId={props.bot.id} enabled={props.computer.idleSleep} />
+      ) : null}
     </>
   );
 }
@@ -80,6 +91,7 @@ function ComputerPreview({
   screenFrameKey,
   heldScreen,
   screenFrameRef,
+  screenConnecting,
   computerScreenError,
   computerBooting,
   booting,
@@ -162,7 +174,7 @@ function ComputerPreview({
               aria-hidden={frame.held || undefined}
               tabIndex={-1}
               ref={frame.held ? undefined : screenFrameRef}
-              src={frame.url}
+              src={previewScreenUrl(frame.url)}
               sandbox={screenIframeSandbox(frame.url)}
               className={`h-full w-full border-0 bg-black${frame.held ? " absolute inset-0" : ""}`}
               allow="clipboard-read; clipboard-write"
@@ -186,6 +198,19 @@ function ComputerPreview({
               ))}
           </div>
         )}
+        {/* The picture it replaces stays up meanwhile, so only an empty place shows progress. */}
+        {screenConnecting &&
+        !heldScreen &&
+        !computerOpen &&
+        computer?.state === "running" &&
+        embeddedScreenUrl &&
+        !computerScreenError ? (
+          <span className="pointer-events-none absolute inset-0 grid place-items-center">
+            <span className="rounded-full bg-background p-2 text-muted-foreground shadow-md">
+              <Spinner className="size-4 motion-reduce:animate-none" />
+            </span>
+          </span>
+        ) : null}
         {canOpen ? (
           <button
             type="button"

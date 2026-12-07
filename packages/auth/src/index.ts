@@ -120,6 +120,8 @@ export interface AuthEnv {
   webOrigin: string;
   signupsEnabled: string | undefined;
   signupAllowlist: string | undefined;
+  /** Accounts this deployment takes before sign-up closes. */
+  maxUsers?: number;
   /** When set, only a request it accepts may create an account, whatever the signup policy. */
   admitsSignup?: (headers: Headers | undefined) => boolean;
   extraOrigins?: string[];
@@ -960,6 +962,12 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
           before: async (user, ctx = null) => {
             if (isMessagingEmail(user.email)) {
               throw new APIError("BAD_REQUEST", { message: "Email is not available" });
+            }
+            if (env.maxUsers && (await prisma.user.count()) >= env.maxUsers) {
+              throw new APIError("FORBIDDEN", {
+                code: "REGISTRATION_CLOSED",
+                message: "Registration is closed",
+              });
             }
             const callbackAttribution = SignupAttribution.safeParse(
               ctx?.path === "/callback/:id"

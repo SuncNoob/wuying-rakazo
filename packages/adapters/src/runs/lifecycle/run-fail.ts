@@ -107,27 +107,33 @@ export async function failRun(
   let computerFailed = false;
   // The whole failed start, kept for the log when the run reports one refusal from within it.
   let startFailure: unknown;
-  // A refused account limit or a computer only Recover fixes needs user/operator action, not
-  // setup-job retries. Keep the provisioning error even if aborting the model masked it.
-  try {
-    ctx.computer.lazy.throwIfFailed();
-  } catch (computerError) {
-    // Setup waits out a database outage, including one that kept a failed start unrecorded.
-    if (isDatabaseUnavailable(computerError)) throw computerError;
-    const refusal = [
-      computerError,
-      ...(computerError instanceof AggregateError ? computerError.errors : []),
-    ].find(
-      (cause) =>
-        cause instanceof SandboxRateLimitError ||
-        cause instanceof SandboxAllowanceUsedError ||
-        cause instanceof SandboxProviderAccountError,
-    );
-    if (!refusal && !computerNeedsRecovery(computerError))
-      throw new RunComputerFailedError(computerError);
-    error = refusal ?? computerError;
-    if (refusal && refusal !== computerError) startFailure = computerError;
-    computerFailed = true;
+  if (ctx.state.repeatedToolFailure) {
+    // Ahead of the computer's own failure: a start that fails every attempt is retried as setup
+    // without end, each retry paying for another model call, and this is what stops it.
+    error = ctx.state.repeatedToolFailure;
+  } else {
+    // A refused account limit or a computer only Recover fixes needs user/operator action, not
+    // setup-job retries. Keep the provisioning error even if aborting the model masked it.
+    try {
+      ctx.computer.lazy.throwIfFailed();
+    } catch (computerError) {
+      // Setup waits out a database outage, including one that kept a failed start unrecorded.
+      if (isDatabaseUnavailable(computerError)) throw computerError;
+      const refusal = [
+        computerError,
+        ...(computerError instanceof AggregateError ? computerError.errors : []),
+      ].find(
+        (cause) =>
+          cause instanceof SandboxRateLimitError ||
+          cause instanceof SandboxAllowanceUsedError ||
+          cause instanceof SandboxProviderAccountError,
+      );
+      if (!refusal && !computerNeedsRecovery(computerError))
+        throw new RunComputerFailedError(computerError);
+      error = refusal ?? computerError;
+      if (refusal && refusal !== computerError) startFailure = computerError;
+      computerFailed = true;
+    }
   }
   if (!ctx.state.terminalCheckpointComplete) {
     await ctx.computer.checkpoint.flush().catch(() => undefined);

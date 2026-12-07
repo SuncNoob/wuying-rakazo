@@ -69,6 +69,7 @@ function dispatchContext(tainted: boolean) {
     },
     context: { signal: new AbortController().signal },
     secrets: [],
+    computer: { acceptsImages: true },
   };
 }
 

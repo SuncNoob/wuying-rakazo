@@ -68,6 +68,7 @@ import type { RunContext } from "../assembly/run-context.js";
 import { addRunSecrets, recordVaultUse } from "../assembly/run-context.js";
 import { builtinOffered } from "../assembly/run-instructions.prompt.js";
 import { computerScreenToolResult } from "../lifecycle/run-lifecycle.js";
+import { showCommandOutputStatus } from "../lifecycle/run-progress.js";
 import { awaitScreenTurn } from "../turn/screen-turn.js";
 import { DESKTOP_HELD_FOR_TAKEOVER_MESSAGE } from "../turn/takeover-resume.prompt.js";
 import { settleMsArg } from "../turn/tool-text.js";
@@ -75,6 +76,10 @@ import { auditToolCall } from "./run-tool-audit.js";
 import type { ToolCall, ToolHandlers } from "./run-tool-gate.js";
 import { screenOpeningTool } from "./run-tool-selection.js";
 import { shellNoDisplayNotice } from "./run-tools-computer.prompt.js";
+
+/** How long a command runs before its output becomes the working line, and how often after. */
+const SHELL_OUTPUT_STATUS_AFTER_MS = 15_000;
+const SHELL_OUTPUT_STATUS_EVERY_MS = 5_000;
 
 function appendComputerCommand(ctx: RunContext, payload: ComputerCommand) {
   const { deps, run, runId, bot, thread } = ctx;
@@ -569,6 +574,9 @@ export const computerTools: ToolHandlers = {
       output: "",
     });
     let latestOutput = "";
+    // The line saying which command runs shows first; a command still printing after that
+    // shows its latest line instead.
+    let outputStatusDueAt = Date.now() + SHELL_OUTPUT_STATUS_AFTER_MS;
     let lastPublishedAt = 0;
     let publishTimer: ReturnType<typeof setTimeout> | undefined;
     const clearPublishTimer = () => {
@@ -652,7 +660,15 @@ export const computerTools: ToolHandlers = {
           secrets: ctx.secrets,
           onOutput: (snapshot) => {
             const output = commandOutput(snapshot, true);
-            if (output) publishRunning(output);
+            if (!output) return;
+            publishRunning(output);
+            const now = Date.now();
+            if (now < outputStatusDueAt) return;
+            outputStatusDueAt = now + SHELL_OUTPUT_STATUS_EVERY_MS;
+            void bestEffort(
+              "show a running command's latest line",
+              showCommandOutputStatus(ctx, output),
+            );
           },
         },
       ).finally(async () => {

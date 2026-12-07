@@ -1,4 +1,8 @@
-import type { ConnectorApp } from "@rakazo/adapter-kit";
+import type {
+  AgentToolExecutionResult,
+  AgentToolResultContent,
+  ConnectorApp,
+} from "@rakazo/adapter-kit";
 import { isBackgroundRunTrigger, redactSecrets } from "@rakazo/core";
 import { normalizedHttpUrl } from "@rakazo/core/egress";
 import { getLogger } from "@rakazo/logging";
@@ -83,9 +87,47 @@ export async function connectorTool(ctx: RunContext, call: ToolCall) {
         }
       }
     }
-    return call.finish(result);
+    return call.finish(withMcpImages(result, ctx.computer.acceptsImages));
   }
   return call.finish({ error: `unknown tool ${name}` });
+}
+
+type McpImageBlock = { type: "image"; data: string; mimeType?: unknown };
+
+function isMcpImageBlock(block: unknown): block is McpImageBlock {
+  return (
+    Boolean(block) &&
+    typeof block === "object" &&
+    (block as { type?: unknown }).type === "image" &&
+    typeof (block as { data?: unknown }).data === "string"
+  );
+}
+
+/**
+ * Serialized as JSON, an MCP image block reaches the model as clipped base64. Hand PNG and JPEG
+ * blocks to a model that accepts images instead; the text and the stored result keep only each
+ * image's type.
+ */
+export function withMcpImages(result: unknown, acceptsImages: boolean): unknown {
+  const content = (result as { content?: unknown } | null)?.content;
+  if (!Array.isArray(content) || !content.some(isMcpImageBlock)) return result;
+  const images: AgentToolResultContent[] = [];
+  const details = {
+    ...(result as object),
+    content: content.map((block) => {
+      if (!isMcpImageBlock(block)) return block;
+      const { data, ...rest } = block;
+      if (acceptsImages && (block.mimeType === "image/png" || block.mimeType === "image/jpeg")) {
+        images.push({ type: "image", data, mimeType: block.mimeType });
+      }
+      return rest;
+    }),
+  };
+  return {
+    kind: "agent_tool_result",
+    content: [{ type: "text", text: JSON.stringify(details) }, ...images],
+    details,
+  } satisfies AgentToolExecutionResult;
 }
 
 /**

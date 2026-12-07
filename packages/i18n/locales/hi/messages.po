@@ -1024,6 +1024,10 @@ msgid "Access key secret"
 msgstr "एक्सेस कुंजी सीक्रेट"
 
 #: apps/web/src/pages/integrations/McpServerForm.tsx
+msgid "Access token"
+msgstr "एक्सेस टोकन"
+
+#: apps/web/src/pages/integrations/McpServerForm.tsx
 msgid "Access token (optional)"
 msgstr "एक्सेस टोकन (वैकल्पिक)"
 
@@ -6379,14 +6383,6 @@ msgstr "फ़ुलस्क्रीन"
 msgid "Gateway ID"
 msgstr "गेटवे आईडी"
 
-#: apps/web/src/components/computers/ComputerProviderSettings.tsx
-msgid "Gateway token"
-msgstr "गेटवे टोकन"
-
-#: apps/web/src/components/computers/ComputerProviderSettings.tsx
-msgid "Gateway URL"
-msgstr "गेटवे URL"
-
 #: apps/mobile/app/(settings)/_layout.tsx
 #: apps/mobile/app/(settings)/account.tsx
 #: apps/web/src/pages/settings/settings-nav.ts
@@ -6530,6 +6526,10 @@ msgstr "हैप्टिक्स"
 #: apps/mobile/app/(settings)/general.tsx
 msgid "Hardware keyboard"
 msgstr "हार्डवेयर कीबोर्ड"
+
+#: apps/web/src/pages/onboarding/model-step.tsx
+msgid "Have a token or API key from a gateway? Choose the first option."
+msgstr "किसी गेटवे से टोकन या API कुंजी मिली है? पहला विकल्प चुनें।"
 
 #: apps/mobile/app/(settings)/mcp-server.tsx
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
@@ -7958,6 +7958,10 @@ msgstr "मॉडल: {model}, {detail}"
 msgid "Models"
 msgstr "मॉडल्स"
 
+#: apps/web/src/pages/onboarding/model-step.tsx
+msgid "Models are listed once the address and key are in. If none appear, type the exact model name."
+msgstr "पता और कुंजी भरते ही मॉडल सूची में दिखते हैं। कोई न दिखे तो मॉडल का सटीक नाम लिखें।"
+
 #: apps/web/src/components/billing/CreditChoice.tsx
 msgid "Models at provider cost"
 msgstr "प्रोवाइडर की लागत पर मॉडल"
@@ -9005,6 +9009,10 @@ msgstr "खुला कार्य"
 #: apps/web/src/pages/onboarding/use-onboarding-model.ts
 msgid "OpenAI API"
 msgstr "OpenAI API"
+
+#: apps/web/src/pages/onboarding/use-onboarding-model.ts
+msgid "OpenAI-compatible (any token gateway)"
+msgstr "OpenAI-संगत (कोई भी टोकन गेटवे)"
 
 #: apps/mobile/components/models/compatible-endpoint-form.tsx
 #: apps/web/src/pages/model-settings/compatible-model-fields.tsx
@@ -11502,6 +11510,10 @@ msgstr "Rakazo में साइन इन करें"
 msgid "Sign in to your account, then link this provider in settings"
 msgstr "अपने खाते में साइन इन करें, फिर सेटिंग्स में इस प्रोवाइडर को लिंक करें"
 
+#: apps/web/src/pages/integrations/McpServerForm.tsx
+msgid "Sign in with"
+msgstr "इससे साइन इन करें"
+
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "Sign in with demo account"
 msgstr "डेमो खाते से साइन इन करें"
@@ -12283,6 +12295,10 @@ msgstr "अगली बार शुरू होने पर कंप्य�
 msgid "The computer gets these files when it next starts. Its current files stay restorable."
 msgstr "अगली बार शुरू होने पर कंप्यूटर को ये फ़ाइलें मिलेंगी। उसकी मौजूदा फ़ाइलें बाद में भी बहाल की जा सकेंगी।"
 
+#: apps/web/src/pages/onboarding/model-step.tsx
+msgid "The gateway’s API address, usually ending in /v1."
+msgstr "गेटवे का API पता, जो आम तौर पर /v1 पर खत्म होता है।"
+
 #: packages/i18n/src/bot-removal.ts
 msgid "The group {names} will be deleted too, including its messages, files, and pages."
 msgstr "समूह {names} भी अपने संदेशों, फ़ाइलों और पेजों समेत डिलीट हो जाएगा।"
@@ -12382,6 +12398,10 @@ msgstr "शेयर किया गया लिंक काम करना 
 #: packages/i18n/src/run-error.ts
 msgid "The sign-in token expired or was revoked. Connect that model provider again."
 msgstr "साइन-इन टोकन की समय-सीमा खत्म हो गई या उसे रद्द कर दिया गया। उस मॉडल प्रदाता को फिर से कनेक्ट करें।"
+
+#: apps/web/src/pages/onboarding/model-step.tsx
+msgid "The token or API key the gateway gave you. Leave it empty only if the server needs none."
+msgstr "गेटवे से मिला टोकन या API कुंजी। इसे तभी खाली छोड़ें जब सर्वर को इसकी ज़रूरत न हो।"
 
 #: apps/mobile/app/meeting-transcript.tsx
 #: apps/web/src/pages/shell/meetings/meeting-transcript.tsx
@@ -14144,3 +14164,189 @@ msgstr "ज़ीरो डेटा रिटेंशन"
 #: apps/web/src/components/vault/VaultItemEditor.tsx
 msgid "ZIP or postal code"
 msgstr "ZIP या पिन कोड"
+
+#: apps/web/src/components/messages/ToolActivityDisclosure.tsx
+msgid "{failedCount, plural, one {# failed} other {# failed}}"
+msgstr "{failedCount, plural, one {# विफल} other {# विफल}}"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "**Flange built and measured**\n"
+"\n"
+"- Bounding box 120 × 120 × 12 mm\n"
+"- Volume 115,672 mm³, 0.01% off the target\n"
+"- Closed mesh, 7 through holes, 0 non-manifold edges\n"
+"\n"
+"Files: flange.blend, flange.stl, render.png"
+msgstr "**फ़्लैंज बनाया और मापा गया**\n"
+"\n"
+"- बाउंडिंग बॉक्स 120 × 120 × 12 mm\n"
+"- आयतन 115,672 mm³, लक्ष्य से 0.01% का अंतर\n"
+"- बंद मेश, 7 आर-पार छेद, 0 नॉन-मैनिफ़ोल्ड किनारे\n"
+"\n"
+"फ़ाइलें: flange.blend, flange.stl, render.png"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "**Survey ready: 18 papers, all checked**\n"
+"\n"
+"- Every title and year was read from the paper's own page, not from memory\n"
+"- 4 method families, an 11-row comparison table, 5 open questions\n"
+"- 2 claims marked as not verified\n"
+"\n"
+"Files: report.md, sources.json"
+msgstr "**सर्वेक्षण तैयार: 18 शोधपत्र, सभी जाँचे गए**\n"
+"\n"
+"- हर शीर्षक और वर्ष शोधपत्र के अपने पेज से लिया गया, याददाश्त से नहीं\n"
+"- 4 विधि-समूह, 11 पंक्तियों की तुलना तालिका, 5 खुले प्रश्न\n"
+"- 2 दावे असत्यापित के रूप में चिह्नित\n"
+"\n"
+"फ़ाइलें: report.md, sources.json"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "**Video ready: 42 seconds, 3 shots**\n"
+"\n"
+"- 9 generated clips with the same fox in each, described once in a character sheet\n"
+"- Narration in two voices, music under it, subtitles burned in\n"
+"- 1280 × 720 MP4, 14 MB\n"
+"\n"
+"Files: moon-lake.mp4, shots.json"
+msgstr "**वीडियो तैयार: 42 सेकंड, 3 शॉट**\n"
+"\n"
+"- 9 जनरेट किए गए क्लिप, हर एक में वही लोमड़ी, जिसे एक कैरेक्टर शीट में एक बार बताया गया\n"
+"- दो आवाज़ों में नैरेशन, पीछे संगीत, सबटाइटल वीडियो में जुड़े हुए\n"
+"- 1280 × 720 MP4, 14 MB\n"
+"\n"
+"फ़ाइलें: moon-lake.mp4, shots.json"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "3D modeler"
+msgstr "3D मॉडलर"
+
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+msgid "Add cloud computer"
+msgstr "क्लाउड कंप्यूटर जोड़ें"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Alibaba Cloud or RAM AccessKey ID"
+msgstr "Alibaba Cloud या RAM AccessKey ID"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Alibaba Cloud or RAM AccessKey secret"
+msgstr "Alibaba Cloud या RAM AccessKey सीक्रेट"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "An AccessKey that can start, stop and sign in to the cloud computer, and issue the token bots reach it with. Better than your main account's: a RAM user's, created in the RAM console (ram.console.aliyun.com) and allowed only ecd:DescribeDesktops, ecd:StartDesktops, ecd:StopDesktops, ecd:GetAuthCode, ecd:GetLatestThirdAppAccessToken and ecd:CreateThirdAppAccessToken."
+msgstr "ऐसी AccessKey जो क्लाउड कंप्यूटर को चालू-बंद कर सके, उसकी स्क्रीन में साइन इन कर सके और वह टोकन जारी कर सके जिससे बॉट उस तक पहुँचते हैं। मुख्य खाते की AccessKey से बेहतर: किसी RAM उपयोगकर्ता की, जिसे RAM कंसोल (ram.console.aliyun.com) में बनाया गया हो और जिसे केवल ecd:DescribeDesktops, ecd:StartDesktops, ecd:StopDesktops, ecd:GetAuthCode, ecd:GetLatestThirdAppAccessToken और ecd:CreateThirdAppAccessToken की अनुमति हो।"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "Builds parts in Blender by script and measures them before delivery"
+msgstr "Blender में स्क्रिप्ट से पुर्ज़े बनाता है और देने से पहले उन्हें मापता है"
+
+#: apps/mobile/app/bot-settings.tsx
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+#: apps/web/src/pages/shell/computers/cloud-computer-picker.tsx
+msgid "Cloud computer"
+msgstr "क्लाउड कंप्यूटर"
+
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+msgid "Computer name"
+msgstr "कंप्यूटर का नाम"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Convenience account ID"
+msgstr "सुविधा खाता ID"
+
+#: apps/web/src/pages/shell/computers/cloud-computer-picker.tsx
+msgid "Could not change the computer"
+msgstr "कंप्यूटर बदला नहीं जा सका"
+
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+msgid "Could not delete the cloud computer"
+msgstr "क्लाउड कंप्यूटर हटाया नहीं जा सका"
+
+#: apps/mobile/app/bot-settings.tsx
+#: apps/web/src/pages/shell/computers/cloud-computer-picker.tsx
+msgid "Default ({defaultName})"
+msgstr "डिफ़ॉल्ट ({defaultName})"
+
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+msgid "Its bots go back to the default computer."
+msgstr "इसके बॉट डिफ़ॉल्ट कंप्यूटर पर वापस चले जाएँगे।"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "Literature surveys and data analysis you can check"
+msgstr "साहित्य सर्वेक्षण और डेटा विश्लेषण, जिन्हें आप जाँच सकते हैं"
+
+#: apps/web/src/pages/shell/computers/use-computer-controls.tsx
+msgid "Open here"
+msgstr "यहाँ खोलें"
+
+#: apps/web/src/pages/shell/computers/computer-idle-sleep.tsx
+msgid "Power off when idle"
+msgstr "निष्क्रिय होने पर बंद करें"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "Research assistant"
+msgstr "शोध सहायक"
+
+#: apps/mobile/app/bot-settings.tsx
+#: apps/web/src/pages/shell/computers/cloud-computer-picker.tsx
+msgid "Runs on"
+msgstr "इस पर चलता है"
+
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+msgid "Share with everyone"
+msgstr "सभी के साथ साझा करें"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "Short AI videos with voice-over, music and subtitles"
+msgstr "वॉइस-ओवर, संगीत और सबटाइटल के साथ छोटे AI वीडियो"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Shown once, when the AccessKey is created. It is saved encrypted and never shown here again."
+msgstr "AccessKey बनाते समय सिर्फ़ एक बार दिखता है। यह एन्क्रिप्ट करके सहेजा जाता है और यहाँ फिर कभी नहीं दिखता।"
+
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+msgid "Shown when you choose where a bot runs. Use a name you will recognize, such as Office Windows."
+msgstr "बॉट कहाँ चले, यह चुनते समय दिखता है। ऐसा नाम रखें जिसे आप पहचान सकें, जैसे “ऑफ़िस Windows”।"
+
+#: apps/web/src/lib/computers/computer-screen.ts
+msgid "The cloud computer refused the sign-in. Check its user in Settings."
+msgstr ""
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "The cloud computer's ID, starting with ecd-. It is in the cloud computer list of the Wuying console (ecd.console.aliyun.com)."
+msgstr "क्लाउड कंप्यूटर की ID, जो ecd- से शुरू होती है। यह Wuying कंसोल (ecd.console.aliyun.com) की क्लाउड कंप्यूटर सूची में है।"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "The convenience account the cloud computer is assigned to: the user name you sign in to the Wuying client with. The console shows it on the cloud computer. The live screen signs in as this account."
+msgstr "वह सुविधा खाता जिसे क्लाउड कंप्यूटर सौंपा गया है: वह उपयोगकर्ता नाम जिससे आप Wuying क्लाइंट में साइन इन करते हैं। कंसोल इसे क्लाउड कंप्यूटर की जानकारी में दिखाता है। लाइव स्क्रीन इसी खाते से साइन इन करती है।"
+
+#: apps/web/src/lib/computers/computer-screen.ts
+#: apps/web/src/pages/shell/computers/use-computer-controls.tsx
+msgid "The screen is open in another window"
+msgstr "स्क्रीन किसी दूसरी विंडो में खुली है"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "Video maker"
+msgstr "वीडियो मेकर"
+
+#: apps/web/src/pages/auth/Paywall.tsx
+msgid "Web and desktop apps"
+msgstr "वेब और डेस्कटॉप ऐप"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Where the cloud computer is, such as cn-hangzhou or cn-shanghai; the console shows it. Leave it empty for cn-hangzhou."
+msgstr "क्लाउड कंप्यूटर का क्षेत्र, जैसे cn-hangzhou या cn-shanghai; कंसोल इसे दिखाता है। cn-hangzhou के लिए खाली छोड़ें।"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Wuying instance ID"
+msgstr "Wuying इंस्टेंस ID"

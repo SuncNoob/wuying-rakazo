@@ -60,7 +60,7 @@ export function requestSessions({ auth, prisma }: { auth: Auth; prisma: PrismaCl
     const actor = await actorFromMembership(
       requireMembership(prisma, session.user, spaceId, session.session),
     );
-    return actor && { actor, sessionId: session.session.id };
+    return actor && { actor, sessionId: session.session.id, email: session.user.email };
   };
   /**
    * The signed-in member, added to the request's log context; null answers 401. A request the

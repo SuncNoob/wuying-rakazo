@@ -187,9 +187,11 @@ export interface ScreenSession {
   /**
    * Set when the URL signs in with a code that works once and ends the session an earlier code
    * opened. `screen` names what the URL shows apart from that code: two sessions with the same
-   * value show the same screen.
+   * value show the same screen. `inUse` says whether someone is connected through an earlier
+   * code right now, so loading the URL would take the screen from them; a provider that cannot
+   * tell leaves it out.
    */
-  singleUseSignIn?: { screen: string };
+  singleUseSignIn?: { screen: string; inUse?: boolean };
   mimeType: string;
   close(): Promise<void>;
 }
@@ -1042,6 +1044,33 @@ export interface VoiceCapabilities {
   transcribe: boolean;
   /** The provider can filter its listed voices by language. */
   languages?: boolean;
+  /** Synthesis honors `emotion` and `speed`. */
+  emotion?: boolean;
+  /** The provider implements `designVoice`. */
+  design?: boolean;
+}
+
+/** Emotions a synthesis request may weigh, each from 0 to 1. */
+export const VOICE_EMOTIONS = [
+  "happy",
+  "angry",
+  "sad",
+  "afraid",
+  "disgusted",
+  "melancholic",
+  "surprised",
+  "calm",
+] as const;
+export type VoiceEmotion = (typeof VOICE_EMOTIONS)[number];
+
+/** A new voice made from a written description, saved with the provider for later synthesis. */
+export interface VoiceDesignRequest {
+  description: string;
+  /** What the sample says while the voice is being made. */
+  sampleText: string;
+  name: string;
+  apiKey: string;
+  signal?: AbortSignal;
 }
 
 export interface VoiceVerifyResult {
@@ -1060,6 +1089,12 @@ export interface VoiceSynthesizeRequest {
    * one, each adapter uses its own default.
    */
   model?: string;
+  /** For providers with `emotion`: each named emotion's weight from 0 to 1. Others ignore it. */
+  emotion?: Partial<Record<VoiceEmotion, number>>;
+  /** For providers with `emotion`: 0.5 to 2, where 1 is the voice's normal pace. */
+  speed?: number;
+  /** A person is waiting to hear it, so a provider may trade fidelity for a faster model. */
+  interactive?: boolean;
   signal?: AbortSignal;
 }
 

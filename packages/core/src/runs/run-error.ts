@@ -241,8 +241,9 @@ export function parseModelFallbackFailure(
 /**
  * Fixed failure strings from the model runtime's stop-reason mapping (including a stop reason
  * it does not know yet, such as Gemini's MALFORMED_RESPONSE, and a refusal), from Anthropic's
- * policy blocks, from a gateway passing on a bare safety finish reason, and from provider APIs
- * that reject a model's malformed tool call or empty reply. Never matched against model prose.
+ * policy blocks, from a gateway passing on a bare safety finish reason, from provider APIs
+ * that reject a model's malformed tool call or empty reply, and from a content check that stops
+ * a reply mid-stream with only its message. Never matched against model prose.
  */
 const MODEL_OUTPUT_FAILURE =
   /^(?:Provider (?:finish_reason|stopped with): |Unhandled stop reason: |Provider returned an empty response\b|Failed to parse tool call arguments as JSON\b|[Tt]ool call validation failed\b|Parsing failed\. The model generated output that could not be parsed\b|Upstream request failed: \[api_error\] Upstream response was not valid JSON\b|The model refused to complete the request\b|(?:Codex error: )?This content was flagged for possible cybersecurity risk\b|Cyber safeguards flagged this message\b|This request triggered cyber-related safeguards\b|(?:SAFETY|BLOCKLIST|PROHIBITED_CONTENT|SPII|RECITATION|IMAGE_(?:SAFETY|PROHIBITED_CONTENT|RECITATION))$|This request (?:triggered restrictions on [^\n.]{1,80} and )?was blocked (?:under|as it seems to violate) Anthropic's |(?:[\w.]+Error: )?unexpected tokens remaining in message header:|(?:Input|Output)(?: text| image)? data may contain inappropriate content\b)/;

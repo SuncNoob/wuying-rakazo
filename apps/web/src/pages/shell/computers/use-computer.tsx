@@ -9,7 +9,10 @@ import {
 } from "@rakazo/core";
 import type { RefObject } from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { ComputerScreenResult } from "../../../lib/computers/computer-screen";
+import type {
+  ComputerScreenResult,
+  LeftScreenSession,
+} from "../../../lib/computers/computer-screen";
 import {
   createScreenRefocus,
   embeddableScreenUrl,
@@ -22,7 +25,9 @@ import {
   screenFrameError,
   screenFrameMessage,
   screenFrameStarted,
+  screenInUseElsewhere,
 } from "../../../lib/computers/computer-screen";
+import { onScreenUpload } from "../../../lib/computers/computer-screen-upload";
 import type { createSpaceRpc } from "../../../lib/query/rpc";
 import { screenReadLoaded } from "../../../lib/query/thread-events";
 import { useEventListener } from "../../../lib/use-event-listener";
@@ -116,6 +121,10 @@ export function useComputerState({
   // and the page reports its own state; nothing past "loading" by the timeout means it stalled.
   const [screenFrame, setScreenFrame] = useState<HTMLIFrameElement | null>(null);
   const [screenLoadError, setScreenLoadError] = useState<string | null>(null);
+  // Whether the framed screen page says its picture is up; until then its place shows progress.
+  const [screenConnected, setScreenConnected] = useState(false);
+  // Another window signed in to this desktop and took it; reconnecting would take it back.
+  const [screenTakenElsewhere, setScreenTakenElsewhere] = useState(false);
   // An error that replaced the screen waits for Retry rather than spending another sign-in.
   const screenErrorShown = useRef(false);
   // Synced before the frame's unmount cleanup runs, from committed renders only.
@@ -175,15 +184,28 @@ export function useComputerState({
   const liveSingleUseUrl = useRef<string | null>(null);
   // A failed single-use screen waits for Retry rather than spending another sign-in.
   const screenAwaitsRetry = useRef(false);
+  // The session this tab's frame closed last. A read that finds the screen in use right after
+  // is seeing that session, not someone else's; a frame still up is known by its live URL.
+  const leftScreenSession = useRef<LeftScreenSession | null>(null);
   // Typing goes back into a reconnected screen that had the keyboard when it dropped.
   const screenRefocus = useRef(createScreenRefocus());
   useEffect(() => {
     screenRefocus.current.forget();
   }, [screenUrl, computerOpen]);
   useEffect(() => {
+    // Attachments for the bot whose desktop this frame signs in to go through the screen page,
+    // which is the one that says its sign-in works once.
+    if (!screenFrame || !screen.singleUseSignIn) return;
+    return onScreenUpload((botId, file) => {
+      if (botId === computerBotIdRef.current)
+        screenFrame.contentWindow?.postMessage({ rakazoUpload: file }, "*");
+    });
+  }, [screenFrame, screen.singleUseSignIn]);
+  useEffect(() => {
     // Only a mounted frame resets the error: its own failure unmounts it, and Retry remounts it.
     if (!screenFrame) return;
     setScreenLoadError(null);
+    setScreenConnected(false);
     screenFrameReported.current = false;
     screenReconnect().loaded();
     const url = embeddableScreenUrl(screenUrl);
@@ -236,10 +258,15 @@ export function useComputerState({
         setHeldScreen(null);
       }
       if (screenFrameStarted(message)) screenFrameReported.current = true;
+      setScreenConnected(message.rakazoScreen === "connected");
+      const takenElsewhere = message.detail === "taken-elsewhere";
+      if (message.rakazoScreen !== "loading" && message.rakazoScreen !== "connecting")
+        setScreenTakenElsewhere(takenElsewhere);
       if (message.rakazoScreen === "connected") screenConnected = true;
       else if (message.rakazoScreen === "failed" || message.rakazoScreen === "disconnected")
         screenConnected = false;
       const singleUse = Boolean(screen.singleUseSignIn);
+      const sessionId = screen.singleUseSignIn?.session?.id;
       if (singleUse && message.rakazoScreen === "connected") {
         // The screen page can rejoin by itself, and a fresh read would end that session again.
         clearTimeout(reconnect);
@@ -261,7 +288,11 @@ export function useComputerState({
         // comes back only through a fresh read; remounting would replay the spent sign-in.
         // A hidden tab leaves the session to the viewer who took it.
         liveSingleUseUrl.current = null;
+        // A session someone took is theirs; any other drop may still be reported for a moment.
+        if (sessionId)
+          leftScreenSession.current = takenElsewhere ? null : { id: sessionId, at: Date.now() };
         if (
+          !takenElsewhere &&
           document.visibilityState === "visible" &&
           screenReconnect().report(message.rakazoScreen) === "reconnect"
         ) {
@@ -378,8 +409,13 @@ export function useComputerState({
     const { url: frameUrl, singleUseSignIn } = screenRef.current;
     if (!screenFrame || !frameUrl || !singleUseSignIn) return;
     liveSingleUseUrl.current = frameUrl;
+    const sessionId = singleUseSignIn.session?.id;
     return () => {
-      if (liveSingleUseUrl.current === frameUrl) liveSingleUseUrl.current = null;
+      if (liveSingleUseUrl.current === frameUrl) {
+        liveSingleUseUrl.current = null;
+        // The frame went while its session was up, which closes it.
+        if (sessionId) leftScreenSession.current = { id: sessionId, at: Date.now() };
+      }
       // A frame replaced by a fresh sign-in leaves that one alone.
       if (screenRef.current.url !== frameUrl) return;
       setScreenUrl(null);
@@ -387,12 +423,11 @@ export function useComputerState({
         screenAwaitsRetry.current = true;
         return;
       }
-      // Another frame may still show this computer, such as the panel once the overlay closes.
+      // The sign-in went with the frame. With nothing left showing the computer there is no
+      // screen to miss; the panel or the window that still shows it reads a fresh sign-in.
+      setScreenUrlLoadedBotId(null);
       const botId = computerBotIdRef.current;
-      if (botId && computerVisible.current) {
-        setScreenUrlLoadedBotId(null);
-        void refreshComputerScreen(botId);
-      }
+      if (botId && computerVisible.current) void refreshComputerScreen(botId);
     };
   }, [screenFrame]);
   const viewport = computerOpen ? window.visualViewport : null;
@@ -448,7 +483,11 @@ export function useComputerState({
     }
   }
 
-  async function refreshComputerScreen(id: string, request?: number) {
+  /**
+   * `takeOver` is the person's word to open a screen someone else is connected to. Without it
+   * such a screen is left to them: no frame loads, so nothing signs in.
+   */
+  async function refreshComputerScreen(id: string, request?: number, takeOver = false) {
     if (!computerVisible.current) return null;
     const read = request ?? ++screenRequest.current;
     const issuedState = computerRef.current?.botId === id ? computerRef.current.state : undefined;
@@ -465,16 +504,26 @@ export function useComputerState({
             ? id
             : null,
         );
+        const awaitsRetry = screenAwaitsRetry.current;
+        // A frame of this tab that is up holds the session itself.
+        const inUseElsewhere =
+          !takeOver &&
+          !awaitsRetry &&
+          liveSingleUseUrl.current === null &&
+          screenInUseElsewhere(answer.singleUseSignIn?.session, leftScreenSession.current);
+        if (inUseElsewhere) setScreenTakenElsewhere(true);
+        else if (answer.url && !awaitsRetry) setScreenTakenElsewhere(false);
         setScreen((current) => {
           // A failed single-use screen waits for Retry, and a connected one keeps the sign-in it
           // holds while the server still names the same screen.
           if (
             answer.singleUseSignIn &&
-            (screenAwaitsRetry.current ||
+            (awaitsRetry ||
               (current.url === liveSingleUseUrl.current &&
                 current.singleUseSignIn?.screen === answer.singleUseSignIn.screen))
           )
             return current;
+          if (inUseElsewhere) return current.url === null ? current : { url: null };
           if (current.url === answer.url && current.botId === id) return current;
           return { url: answer.url, singleUseSignIn: answer.singleUseSignIn, botId: id };
         });
@@ -606,6 +655,9 @@ export function useComputerState({
     heldScreen,
     screenLoadError,
     setScreenLoadError,
+    screenConnected,
+    screenTakenElsewhere,
+    setScreenTakenElsewhere,
     screenAwaitsRetry,
     resetScreenReconnect,
     computerVisible,

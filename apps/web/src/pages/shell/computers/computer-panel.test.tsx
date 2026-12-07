@@ -13,6 +13,7 @@ vi.mock("@lingui/react/macro", () => ({
 }));
 vi.mock("@rakazo/ui-web", () => ({
   BotAvatar: () => null,
+  Spinner: () => <span role="status" />,
   Button: ({
     variant: _variant,
     size: _size,
@@ -55,16 +56,17 @@ async function render(
   status: ComputerStatus | null,
   onOpen = vi.fn(),
   disk?: { cleaningUpDisk?: boolean; onCleanUpDisk: () => void; onDismissDiskWarning: () => void },
-  embeddedScreenUrl: string | null = null,
+  screen: { url?: string | null; open?: boolean; connecting?: boolean } = {},
 ) {
   await act(async () => {
     root.render(
       <ComputerPanel
         bot={bot}
         computer={status}
-        computerOpen={false}
-        embeddedScreenUrl={embeddedScreenUrl}
+        computerOpen={screen.open ?? false}
+        embeddedScreenUrl={screen.url ?? null}
         screenFrameRef={() => undefined}
+        screenConnecting={screen.connecting}
         computerScreenError={null}
         computerBooting={null}
         booting={false}
@@ -108,21 +110,48 @@ it.each([null, computer("stopped"), computer("suspended")])(
   },
 );
 
-it("shows a running computer's live screen with an Open button", async () => {
-  const onOpen = await render(
-    computer("running"),
-    vi.fn(),
-    undefined,
-    "https://screen.example.test/",
-  );
-  expect(container.querySelector('[data-state="running"] iframe')?.getAttribute("src")).toBe(
-    "https://screen.example.test/",
-  );
-  expect(container.querySelector("iframe")?.tabIndex).toBe(-1);
+it("shows a running computer's screen small, with Open over it", async () => {
+  const url = `${window.location.origin}/computer-screen/screen.html#code=one`;
+  const onOpen = await render(computer("running"), vi.fn(), undefined, { url });
+  const frame = container.querySelector<HTMLIFrameElement>('[data-state="running"] iframe');
+  // The small copy asks for the lighter stream and takes no input.
+  expect(frame?.getAttribute("src")).toBe(`${url}&preview=1`);
+  expect(frame?.style.pointerEvents).toBe("none");
   await act(async () =>
     container.querySelector<HTMLButtonElement>('[data-testid="computer-preview-open"]')?.click(),
   );
   expect(onOpen).toHaveBeenCalledOnce();
+});
+
+it("holds the screen's place while a running computer's screen is still being read", async () => {
+  const onOpen = await render(computer("running"));
+  expect(container.querySelector("iframe")).toBeNull();
+  await act(async () =>
+    container
+      .querySelector<HTMLButtonElement>(
+        '[data-state="running"] [data-testid="computer-preview-open"]',
+      )
+      ?.click(),
+  );
+  expect(onOpen).toHaveBeenCalledOnce();
+});
+
+it("shows progress over the small screen until its picture is up", async () => {
+  const url = `${window.location.origin}/computer-screen/screen.html#code=one`;
+  await render(computer("running"), vi.fn(), undefined, { url, connecting: true });
+  expect(container.querySelector('[data-state="running"] [role="status"]')).not.toBeNull();
+  await render(computer("running"), vi.fn(), undefined, { url, connecting: false });
+  expect(container.querySelector('[role="status"]')).toBeNull();
+  expect(container.querySelector("iframe")).not.toBeNull();
+});
+
+it("leaves the screen to the window while it is open", async () => {
+  const url = `${window.location.origin}/computer-screen/screen.html#code=one`;
+  await render(computer("running"), vi.fn(), undefined, { url, open: true });
+  expect(container.querySelector("iframe")).toBeNull();
+  expect(container.querySelector('[data-state="running"]')?.textContent).toContain(
+    "Open in full window",
+  );
 });
 
 it("shows the person's own machine from what the server says", async () => {

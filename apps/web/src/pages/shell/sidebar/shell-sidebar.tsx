@@ -85,6 +85,7 @@ export function ShellSidebar({
   user,
   boardEnabled,
   navLinks,
+  hiddenFeatures,
   openSettings,
   openIntegrations,
   openSkills,
@@ -117,6 +118,8 @@ export function ShellSidebar({
   user: User | undefined;
   boardEnabled: boolean;
   navLinks: NavLink[];
+  /** What the operator hides on this deployment. */
+  hiddenFeatures: readonly string[];
   openSettings: (section: SettingsSection) => void;
   openIntegrations: () => void;
   openSkills: () => void;
@@ -320,6 +323,7 @@ export function ShellSidebar({
           user={user}
           boardEnabled={boardEnabled}
           navLinks={navLinks}
+          hiddenFeatures={hiddenFeatures}
           closeMobileSidebar={() => setMobileOpen(false)}
           navigate={navigate}
           openSettings={openSettings}
@@ -338,6 +342,7 @@ function ShellSidebarFooter({
   user,
   boardEnabled,
   navLinks,
+  hiddenFeatures,
   closeMobileSidebar,
   navigate,
   openSettings,
@@ -350,6 +355,8 @@ function ShellSidebarFooter({
   user: User | undefined;
   boardEnabled: boolean;
   navLinks: NavLink[];
+  /** What the operator hides on this deployment. */
+  hiddenFeatures: readonly string[];
   closeMobileSidebar: () => void;
   navigate: (path: string) => void;
   openSettings: (section: SettingsSection) => void;
@@ -462,7 +469,8 @@ function ShellSidebarFooter({
         }}
         signingOut={signingOut}
         logOutError={logOutError}
-        organizations={organizations}
+        organizations={hiddenFeatures.includes("organizations") ? [] : organizations}
+        docsHidden={hiddenFeatures.includes("docs")}
         activeOrganizationId={activeOrganizationId}
         onSwitchOrganization={(organization) => {
           setMenuOpen(false);

@@ -91,6 +91,12 @@ API and worker hosts no longer need a shared disk for homes. Leave it unset to k
 The same connection also stores new artifacts; see [shared storage migration](#shared-storage-migration)
 for migrating existing files and push registrations.
 
+On a single server, `OBJECT_STORAGE_ARTIFACTS_OVER_MB` keeps the bucket for large artifacts only:
+with `50`, a new artifact of 50 MB or less is written under `DATA_DIR` and a larger one to the
+bucket. Each artifact is read from where it was written, so changing the value moves nothing. Leave
+it unset when API and worker hosts do not share `DATA_DIR`: a file on one host's disk is missing on
+the others. Homes are not affected.
+
 ```env
 OBJECT_STORAGE_BUCKET=rakazo-homes
 OBJECT_STORAGE_ENDPOINT=https://storage.example.com

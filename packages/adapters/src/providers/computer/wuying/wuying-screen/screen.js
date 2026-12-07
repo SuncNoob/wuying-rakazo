@@ -5,12 +5,25 @@
   // Opaque frames cannot rewrite a URL with history.replaceState. The fragment is never sent
   // in HTTP requests or Referer headers.
 
-  const report = (state) => window.parent.postMessage({ rakazoScreen: state }, "*");
+  const report = (state, detail) =>
+    window.parent.postMessage(
+      detail ? { rakazoScreen: state, detail } : { rakazoScreen: state },
+      "*",
+    );
+  // Wuying's codes stay here; the app shows its own words for the reasons it knows.
+  const reason = (data) =>
+    /LoginToken|AuthCode/i.test(String(data?.Code ?? data?.code ?? ""))
+      ? "sign-in-refused"
+      : undefined;
 
   const desktopId = params.get("desktop_id");
   const regionId = params.get("region_id") || "cn-hangzhou";
   const authCode = params.get("auth_code");
   const viewOnly = params.get("view_only") !== "false";
+  // The small preview in the side panel trades detail for a lighter, smoother stream.
+  const preview = params.get("preview") === "1";
+  const lang = params.get("lang") || "";
+  const language = lang.startsWith("zh") ? "zh-CN" : lang.startsWith("ja") ? "ja-JP" : "en-US";
   if (!desktopId || !authCode || !window.Wuying?.WebSDK) {
     report("failed");
     return;
@@ -31,6 +44,20 @@
     regionId,
     userInfo: { authCode },
     desktopInfo: { desktopId, loginRegionId: regionId },
+    uiConfig: {
+      // By default the SDK resizes the desktop to whatever frame shows it, so opening the small
+      // preview shrank Windows and the full view stretched it again, moving everything the bot
+      // was about to click. One fixed size keeps the desktop still; each view scales it to fit.
+      fixedResolution: { width: 1440, height: 900 },
+      graphicConfig: preview ? "fluent" : "auto",
+      // The app draws its own controls, errors and reconnects around the frame.
+      toolbar: { visible: false },
+      allowErrorDialog: false,
+      hideProgressDialog: true,
+      exitCheck: false,
+      backgroundColor: "#000000",
+      language,
+    },
   });
   session.addHandle("onConnected", () => {
     // Only the user holding control may type into the desktop; everyone else watches.
@@ -38,14 +65,25 @@
     connected = true;
     report("connected");
   });
-  session.addHandle("onDisConnected", () => report("disconnected"));
+  // Wuying ends this session with code 2002 when another window signs in to the same desktop.
+  // The app then waits to be asked rather than taking the desktop back from that window.
+  session.addHandle("onDisConnected", (code) =>
+    report("disconnected", Number(code) === 2002 ? "taken-elsewhere" : undefined),
+  );
   session.addHandle("getConnectionTicketInfo", (data) => {
-    if (data?.status === "error") report("failed");
+    if (data?.status === "error") report("failed", reason(data));
   });
-  session.addHandle("onError", () => report("failed"));
+  session.addHandle("onError", (data) => report("failed", reason(data)));
   window.addEventListener("message", (event) => {
-    if (event.source === window.parent && event.data?.rakazoScreenFocus) {
-      document.getElementById("session")?.focus();
+    if (event.source !== window.parent) return;
+    if (event.data?.rakazoScreenFocus) document.getElementById("session")?.focus();
+    // A chat attachment lands in the desktop's Downloads folder, where the run picks it up.
+    const file = event.data?.rakazoUpload;
+    if (!connected || !(file instanceof File)) return;
+    try {
+      session.uploadFile([file], false);
+    } catch {
+      // The run still copies it through the gateway.
     }
   });
   window.addEventListener("pagehide", () => session.stop());

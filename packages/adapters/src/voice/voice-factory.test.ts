@@ -52,6 +52,7 @@ describe("createVoiceProvider", () => {
       "cartesia",
       "fish-audio",
       "xai",
+      "anyvoice",
       "openrouter",
       "openai-compatible",
     ]);
@@ -61,12 +62,18 @@ describe("createVoiceProvider", () => {
       "cartesia",
       "fish-audio",
       "xai",
+      "anyvoice",
       "openrouter",
     ]);
     expect(createVoiceProvider("elevenlabs").describe().id).toBe("elevenlabs");
     expect(createVoiceProvider("openai").describe().capabilities.transcribe).toBe(true);
     expect(createVoiceProvider("cartesia").describe().capabilities.transcribe).toBe(false);
     expect(createVoiceProvider("fish-audio").describe().capabilities.transcribe).toBe(true);
+    expect(createVoiceProvider("anyvoice").describe().capabilities).toMatchObject({
+      transcribe: false,
+      emotion: true,
+      design: true,
+    });
     expect(createVoiceProvider("openai-compatible").describe().capabilities.transcribe).toBe(true);
     expect(isVoiceProviderId("elevenlabs")).toBe(true);
     expect(isVoiceProviderId("scripted")).toBe(false);

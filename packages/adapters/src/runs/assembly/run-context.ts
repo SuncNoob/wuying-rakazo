@@ -53,6 +53,7 @@ import { PausedTurnToolsUnavailableError } from "../lifecycle/run-lifecycle.js";
 import { subagentMarksUnread } from "../lifecycle/run-notifications.js";
 import type { ScreenTurn } from "../turn/screen-turn.js";
 import { providerToolCallId, runToolCallIds } from "../turn/tool-call-ids.js";
+import type { RepeatedToolFailureError } from "../turn/tool-failure-streak.js";
 import type { LoopGuardStreak } from "../turn/tool-loop.js";
 import type { ToolRefusal } from "../turn/tool-refusal.js";
 import { restoreTurnCheckpoint, unresolvedTurnCheckpointCalls } from "../turn/turn-checkpoint.js";
@@ -111,8 +112,12 @@ export interface ReplyState {
   lastDiscardedMidTurnNarration: string;
   explicitNoResponse: boolean;
   assistantTurnText: string;
+  /** Live text of this assistant turn held back while it could still be only the sentinel. */
+  heldLiveText: string;
   midTurnUserTexts: string[];
   midTurnProgressCount: number;
+  /** When the run last posted an interim message; never is -Infinity. */
+  lastInterimMessageAt: number;
   turnStartedAtMs: number;
   /** A message from the person mid-task starts a fresh budget from here (see "steered"). */
   progressBudgetStart: number;
@@ -139,9 +144,11 @@ export interface ReplyState {
    */
   pendingToolNames: string[];
   /** Every step label a call made, in call order, so its outcome can be saved on its step. */
-  toolCalls: { label: string; executionId: string; tool?: string }[];
+  toolCalls: { label: string; executionId: string; tool?: string; detail?: string }[];
   /** How each finished call ended, by execution id. */
   toolOutcomes: Map<string, ToolStepOutcome>;
+  /** Why each failed call failed, as one line the chat shows on its step, by execution id. */
+  toolFailures: Map<string, string>;
   /** What each call that shows as its own step was called with and returned, by execution id. */
   toolStepCalls: Map<string, ToolStepCall>;
   /** Characters of results the reply has kept so far, against its budget. */
@@ -212,6 +219,8 @@ export interface RunState {
   toolRefusals?: Map<string, ToolRefusal>;
   /** Consecutive `computer_act`/`browser_act` batches over the action limit, this one included. */
   overLimitActionCalls: number;
+  /** Set once a tool has failed the same way too many times in a row; the run fails with it. */
+  repeatedToolFailure?: RepeatedToolFailureError;
   /**
    * Whether outside content has entered the run. A run someone else started begins tainted,
    * and so does a later attempt, including one with restored untrusted tool results. It only

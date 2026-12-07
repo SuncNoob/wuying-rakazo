@@ -25,6 +25,7 @@ const ENDPOINT_PRESET_OPTION = "endpoint-preset:";
 type ProviderAuth = "sign-in" | "key";
 
 const MAIN_PROVIDER_OPTIONS: ReadonlyArray<{ provider: string; auth?: ProviderAuth }> = [
+  { provider: OPENAI_COMPATIBLE_PROVIDER_ID },
   { provider: "openai-codex" },
   { provider: "anthropic", auth: "sign-in" },
   { provider: "openai" },
@@ -141,6 +142,7 @@ export function useOnboardingModel({
     const optionLabel = (id: string, auth?: ProviderAuth) => {
       if (id === "anthropic" && auth === "key") return t`Anthropic API`;
       if (id === "openai") return t`OpenAI API`;
+      if (id === OPENAI_COMPATIBLE_PROVIDER_ID) return t`OpenAI-compatible (any token gateway)`;
       return providerDisplayName(localizeModelEntry(byId.get(id) ?? { provider: id }), auth);
     };
     const main = [
@@ -151,20 +153,16 @@ export function useOnboardingModel({
       ...(billingEnabled ? [{ value: CREDITS_OPTION, label: t`Rakazo credits` }] : []),
     ];
     const rest = popularModelProvidersFirst(
-      providers
-        .filter(
-          (entry) => !MAIN_PROVIDER_OPTIONS.some((option) => option.provider === entry.provider),
-        )
-        .flatMap((entry) => {
-          const item = { value: entry.provider, label: entry.providerName ?? entry.provider };
-          return [
-            item,
-            ...(entry.endpointPresets ?? []).map((preset) => ({
-              value: `${ENDPOINT_PRESET_OPTION}${preset.baseUrl}`,
-              label: preset.name,
-            })),
-          ];
-        }),
+      providers.flatMap((entry) => [
+        // A main provider's hosted services still belong with the rest.
+        ...(MAIN_PROVIDER_OPTIONS.some((option) => option.provider === entry.provider)
+          ? []
+          : [{ value: entry.provider, label: entry.providerName ?? entry.provider }]),
+        ...(entry.endpointPresets ?? []).map((preset) => ({
+          value: `${ENDPOINT_PRESET_OPTION}${preset.baseUrl}`,
+          label: preset.name,
+        })),
+      ]),
       (option) => option.value,
       (option) => option.label,
     );

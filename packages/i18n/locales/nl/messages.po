@@ -1024,6 +1024,10 @@ msgid "Access key secret"
 msgstr "Geheim van toegangssleutel"
 
 #: apps/web/src/pages/integrations/McpServerForm.tsx
+msgid "Access token"
+msgstr "Toegangstoken"
+
+#: apps/web/src/pages/integrations/McpServerForm.tsx
 msgid "Access token (optional)"
 msgstr "Toegangstoken (optioneel)"
 
@@ -6379,14 +6383,6 @@ msgstr "Volledig scherm"
 msgid "Gateway ID"
 msgstr "Gateway-ID"
 
-#: apps/web/src/components/computers/ComputerProviderSettings.tsx
-msgid "Gateway token"
-msgstr "Gateway-token"
-
-#: apps/web/src/components/computers/ComputerProviderSettings.tsx
-msgid "Gateway URL"
-msgstr "Gateway-URL"
-
 #: apps/mobile/app/(settings)/_layout.tsx
 #: apps/mobile/app/(settings)/account.tsx
 #: apps/web/src/pages/settings/settings-nav.ts
@@ -6530,6 +6526,10 @@ msgstr "Haptische feedback"
 #: apps/mobile/app/(settings)/general.tsx
 msgid "Hardware keyboard"
 msgstr "Hardwaretoetsenbord"
+
+#: apps/web/src/pages/onboarding/model-step.tsx
+msgid "Have a token or API key from a gateway? Choose the first option."
+msgstr "Heb je een token of API-sleutel van een gateway? Kies de eerste optie."
 
 #: apps/mobile/app/(settings)/mcp-server.tsx
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
@@ -7958,6 +7958,10 @@ msgstr "Model: {model}, {detail}"
 msgid "Models"
 msgstr "Modellen"
 
+#: apps/web/src/pages/onboarding/model-step.tsx
+msgid "Models are listed once the address and key are in. If none appear, type the exact model name."
+msgstr "De modellen verschijnen zodra het adres en de sleutel zijn ingevuld. Verschijnt er geen, typ dan de exacte modelnaam."
+
 #: apps/web/src/components/billing/CreditChoice.tsx
 msgid "Models at provider cost"
 msgstr "Modellen tegen kostprijs van de aanbieder"
@@ -9005,6 +9009,10 @@ msgstr "Openstaand werk"
 #: apps/web/src/pages/onboarding/use-onboarding-model.ts
 msgid "OpenAI API"
 msgstr "OpenAI API"
+
+#: apps/web/src/pages/onboarding/use-onboarding-model.ts
+msgid "OpenAI-compatible (any token gateway)"
+msgstr "OpenAI-compatibel (elke tokengateway)"
 
 #: apps/mobile/components/models/compatible-endpoint-form.tsx
 #: apps/web/src/pages/model-settings/compatible-model-fields.tsx
@@ -11502,6 +11510,10 @@ msgstr "Aanmelden bij Rakazo"
 msgid "Sign in to your account, then link this provider in settings"
 msgstr "Meld je aan bij je account en koppel deze aanbieder daarna in de instellingen"
 
+#: apps/web/src/pages/integrations/McpServerForm.tsx
+msgid "Sign in with"
+msgstr "Inloggen met"
+
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "Sign in with demo account"
 msgstr "Aanmelden met demo-account"
@@ -12283,6 +12295,10 @@ msgstr "De computer krijgt bij de volgende start de bestanden van het gekozen ti
 msgid "The computer gets these files when it next starts. Its current files stay restorable."
 msgstr "De computer krijgt deze bestanden bij de volgende start. Zijn huidige bestanden blijven herstelbaar."
 
+#: apps/web/src/pages/onboarding/model-step.tsx
+msgid "The gateway’s API address, usually ending in /v1."
+msgstr "Het API-adres van de gateway, meestal eindigend op /v1."
+
 #: packages/i18n/src/bot-removal.ts
 msgid "The group {names} will be deleted too, including its messages, files, and pages."
 msgstr "De groep {names} wordt ook verwijderd, inclusief de berichten, bestanden en pagina's."
@@ -12382,6 +12398,10 @@ msgstr "De gedeelde link werkt dan niet meer"
 #: packages/i18n/src/run-error.ts
 msgid "The sign-in token expired or was revoked. Connect that model provider again."
 msgstr "Het aanmeldtoken is verlopen of ingetrokken. Koppel die modelaanbieder opnieuw."
+
+#: apps/web/src/pages/onboarding/model-step.tsx
+msgid "The token or API key the gateway gave you. Leave it empty only if the server needs none."
+msgstr "Het token of de API-sleutel die je van de gateway hebt gekregen. Laat dit alleen leeg als de server er geen nodig heeft."
 
 #: apps/mobile/app/meeting-transcript.tsx
 #: apps/web/src/pages/shell/meetings/meeting-transcript.tsx
@@ -14144,3 +14164,189 @@ msgstr "Geen gegevensbewaring"
 #: apps/web/src/components/vault/VaultItemEditor.tsx
 msgid "ZIP or postal code"
 msgstr "Postcode"
+
+#: apps/web/src/components/messages/ToolActivityDisclosure.tsx
+msgid "{failedCount, plural, one {# failed} other {# failed}}"
+msgstr "{failedCount, plural, one {# mislukt} other {# mislukt}}"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "**Flange built and measured**\n"
+"\n"
+"- Bounding box 120 × 120 × 12 mm\n"
+"- Volume 115,672 mm³, 0.01% off the target\n"
+"- Closed mesh, 7 through holes, 0 non-manifold edges\n"
+"\n"
+"Files: flange.blend, flange.stl, render.png"
+msgstr "**Flens gebouwd en gemeten**\n"
+"\n"
+"- Begrenzingskader 120 × 120 × 12 mm\n"
+"- Volume 115.672 mm³, 0,01% van het doel af\n"
+"- Gesloten mesh, 7 doorlopende gaten, 0 niet-manifold randen\n"
+"\n"
+"Bestanden: flange.blend, flange.stl, render.png"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "**Survey ready: 18 papers, all checked**\n"
+"\n"
+"- Every title and year was read from the paper's own page, not from memory\n"
+"- 4 method families, an 11-row comparison table, 5 open questions\n"
+"- 2 claims marked as not verified\n"
+"\n"
+"Files: report.md, sources.json"
+msgstr "**Overzicht klaar: 18 artikelen, allemaal gecontroleerd**\n"
+"\n"
+"- Elke titel en elk jaar is van de pagina van het artikel zelf gelezen, niet uit het geheugen\n"
+"- 4 methodefamilies, een vergelijkingstabel van 11 rijen, 5 open vragen\n"
+"- 2 beweringen gemarkeerd als niet geverifieerd\n"
+"\n"
+"Bestanden: report.md, sources.json"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "**Video ready: 42 seconds, 3 shots**\n"
+"\n"
+"- 9 generated clips with the same fox in each, described once in a character sheet\n"
+"- Narration in two voices, music under it, subtitles burned in\n"
+"- 1280 × 720 MP4, 14 MB\n"
+"\n"
+"Files: moon-lake.mp4, shots.json"
+msgstr "**Video klaar: 42 seconden, 3 shots**\n"
+"\n"
+"- 9 gegenereerde clips met steeds dezelfde vos, één keer beschreven in een personageblad\n"
+"- Vertelling met twee stemmen, muziek eronder, ondertitels ingebrand\n"
+"- MP4 van 1280 × 720, 14 MB\n"
+"\n"
+"Bestanden: moon-lake.mp4, shots.json"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "3D modeler"
+msgstr "3D-modelleur"
+
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+msgid "Add cloud computer"
+msgstr "Cloudcomputer toevoegen"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Alibaba Cloud or RAM AccessKey ID"
+msgstr "AccessKey-ID van Alibaba Cloud of RAM"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Alibaba Cloud or RAM AccessKey secret"
+msgstr "AccessKey-secret van Alibaba Cloud of RAM"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "An AccessKey that can start, stop and sign in to the cloud computer, and issue the token bots reach it with. Better than your main account's: a RAM user's, created in the RAM console (ram.console.aliyun.com) and allowed only ecd:DescribeDesktops, ecd:StartDesktops, ecd:StopDesktops, ecd:GetAuthCode, ecd:GetLatestThirdAppAccessToken and ecd:CreateThirdAppAccessToken."
+msgstr "Een AccessKey die de cloudcomputer kan starten en stoppen, op het scherm kan inloggen en het token kan uitgeven waarmee bots hem bereiken. Beter dan die van het hoofdaccount: die van een RAM-gebruiker, aangemaakt in de RAM-console (ram.console.aliyun.com) en alleen gemachtigd voor ecd:DescribeDesktops, ecd:StartDesktops, ecd:StopDesktops, ecd:GetAuthCode, ecd:GetLatestThirdAppAccessToken en ecd:CreateThirdAppAccessToken."
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "Builds parts in Blender by script and measures them before delivery"
+msgstr "Bouwt onderdelen in Blender met een script en meet ze voor oplevering"
+
+#: apps/mobile/app/bot-settings.tsx
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+#: apps/web/src/pages/shell/computers/cloud-computer-picker.tsx
+msgid "Cloud computer"
+msgstr "Cloudcomputer"
+
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+msgid "Computer name"
+msgstr "Computernaam"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Convenience account ID"
+msgstr "ID van gemaksaccount"
+
+#: apps/web/src/pages/shell/computers/cloud-computer-picker.tsx
+msgid "Could not change the computer"
+msgstr "De computer kon niet worden gewijzigd"
+
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+msgid "Could not delete the cloud computer"
+msgstr "De cloudcomputer kon niet worden verwijderd"
+
+#: apps/mobile/app/bot-settings.tsx
+#: apps/web/src/pages/shell/computers/cloud-computer-picker.tsx
+msgid "Default ({defaultName})"
+msgstr "Standaard ({defaultName})"
+
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+msgid "Its bots go back to the default computer."
+msgstr "De bots ervan gaan terug naar de standaardcomputer."
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "Literature surveys and data analysis you can check"
+msgstr "Literatuuroverzichten en data-analyses die je kunt controleren"
+
+#: apps/web/src/pages/shell/computers/use-computer-controls.tsx
+msgid "Open here"
+msgstr "Hier openen"
+
+#: apps/web/src/pages/shell/computers/computer-idle-sleep.tsx
+msgid "Power off when idle"
+msgstr "Uitschakelen bij inactiviteit"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "Research assistant"
+msgstr "Onderzoeksassistent"
+
+#: apps/mobile/app/bot-settings.tsx
+#: apps/web/src/pages/shell/computers/cloud-computer-picker.tsx
+msgid "Runs on"
+msgstr "Draait op"
+
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+msgid "Share with everyone"
+msgstr "Delen met iedereen"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "Short AI videos with voice-over, music and subtitles"
+msgstr "Korte AI-video's met voice-over, muziek en ondertitels"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Shown once, when the AccessKey is created. It is saved encrypted and never shown here again."
+msgstr "Wordt één keer getoond, bij het aanmaken van de AccessKey. Wordt versleuteld opgeslagen en hier nooit meer getoond."
+
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+msgid "Shown when you choose where a bot runs. Use a name you will recognize, such as Office Windows."
+msgstr "Wordt getoond als je kiest waar een bot draait. Gebruik een naam die je herkent, zoals ‘Kantoor-Windows’."
+
+#: apps/web/src/lib/computers/computer-screen.ts
+msgid "The cloud computer refused the sign-in. Check its user in Settings."
+msgstr ""
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "The cloud computer's ID, starting with ecd-. It is in the cloud computer list of the Wuying console (ecd.console.aliyun.com)."
+msgstr "Het ID van de cloudcomputer, beginnend met ecd-. Het staat in de lijst met cloudcomputers in de Wuying-console (ecd.console.aliyun.com)."
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "The convenience account the cloud computer is assigned to: the user name you sign in to the Wuying client with. The console shows it on the cloud computer. The live screen signs in as this account."
+msgstr "Het gemaksaccount waaraan de cloudcomputer is toegewezen: de gebruikersnaam waarmee je inlogt in de Wuying-client. De console toont het bij de cloudcomputer. Het livescherm logt in met dit account."
+
+#: apps/web/src/lib/computers/computer-screen.ts
+#: apps/web/src/pages/shell/computers/use-computer-controls.tsx
+msgid "The screen is open in another window"
+msgstr "Het scherm is geopend in een ander venster"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "Video maker"
+msgstr "Videomaker"
+
+#: apps/web/src/pages/auth/Paywall.tsx
+msgid "Web and desktop apps"
+msgstr "Web- en desktop-apps"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Where the cloud computer is, such as cn-hangzhou or cn-shanghai; the console shows it. Leave it empty for cn-hangzhou."
+msgstr "Waar de cloudcomputer staat, zoals cn-hangzhou of cn-shanghai; de console toont het. Laat leeg voor cn-hangzhou."
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Wuying instance ID"
+msgstr "Wuying-instantie-ID"

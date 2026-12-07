@@ -14,7 +14,10 @@ import { handleRpcError } from "../rpc-errors.js";
 
 const lifecycle = vi.hoisted(() => ({
   realAcquire: undefined as typeof Adapters.acquireComputerExecutionLease | undefined,
+  realCheckpoint: undefined as typeof Adapters.checkpointAndStopComputer | undefined,
   acquireComputerExecutionLease: vi.fn(),
+  checkpointAndStopComputer: vi.fn(),
+  computerStartsElsewhere: vi.fn(),
   provisionComputer: vi.fn(),
   releaseComputerExecutionLease: vi.fn(),
 }));
@@ -22,9 +25,12 @@ const lifecycle = vi.hoisted(() => ({
 vi.mock("@rakazo/adapters", async (original) => {
   const adapters = await original<typeof Adapters>();
   lifecycle.realAcquire = adapters.acquireComputerExecutionLease;
+  lifecycle.realCheckpoint = adapters.checkpointAndStopComputer;
   return {
     ...adapters,
     acquireComputerExecutionLease: lifecycle.acquireComputerExecutionLease,
+    checkpointAndStopComputer: lifecycle.checkpointAndStopComputer,
+    computerStartsElsewhere: lifecycle.computerStartsElsewhere,
     provisionComputer: lifecycle.provisionComputer,
     releaseComputerExecutionLease: lifecycle.releaseComputerExecutionLease,
   };
@@ -80,6 +86,8 @@ beforeEach(() => {
   lifecycle.acquireComputerExecutionLease.mockReset().mockResolvedValue(null);
   lifecycle.provisionComputer.mockReset();
   lifecycle.releaseComputerExecutionLease.mockReset();
+  lifecycle.checkpointAndStopComputer.mockReset().mockImplementation(lifecycle.realCheckpoint!);
+  lifecycle.computerStartsElsewhere.mockReset().mockResolvedValue(false);
 });
 
 describe("computer boot", () => {
@@ -177,6 +185,83 @@ describe("computer boot", () => {
     expect(response?.status).toBe(409);
     expect(lifecycle.acquireComputerExecutionLease).toHaveBeenCalledOnce();
     expect(lifecycle.provisionComputer).not.toHaveBeenCalled();
+  });
+
+  it("saves and stops a computer left on another machine, then starts it where it belongs", async () => {
+    // Started on the default desktop before its account saved one of its own.
+    const running = {
+      ...stoppedBot.computer,
+      state: "running",
+      providerRef: "ecd-default",
+      kind: "wuying",
+      homeKey: "team-home",
+      controlLeaseId: null,
+    };
+    lifecycle.computerStartsElsewhere.mockResolvedValue(true);
+    lifecycle.checkpointAndStopComputer.mockResolvedValue(undefined);
+    lifecycle.provisionComputer.mockRejectedValue(new Error("stop after the start"));
+    const prisma = {
+      spaceMember: { count: vi.fn(async () => 1) },
+      bot: {
+        findFirst: vi
+          .fn()
+          .mockResolvedValueOnce({ ...stoppedBot, computer: running })
+          .mockResolvedValueOnce({ ...stoppedBot, computer: running })
+          .mockResolvedValue({ ...stoppedBot, computer: { ...running, state: "stopped" } }),
+      },
+      computer: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      run: { findFirst: vi.fn().mockResolvedValue(null) },
+      computerExecutionLease: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
+      computerRun: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+    } as unknown as PrismaClient;
+    const deps = {
+      ...routerDeps(prisma),
+      sandbox: {},
+      jobs: { enqueue: vi.fn(), cancel: vi.fn() },
+    } as unknown as RouterDeps;
+    await new RPCHandler(createRouter(deps)).handle(
+      new Request("https://api.example.test/rpc/computer/boot", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ json: { botId: "bot-1" } }),
+      }),
+      { prefix: "/rpc", context: { actor } },
+    );
+
+    expect(lifecycle.checkpointAndStopComputer).toHaveBeenCalledOnce();
+    expect(prisma.computer.updateMany).toHaveBeenCalledWith({
+      where: { id: "computer-1", state: "suspending", providerRef: "ecd-default", kind: "wuying" },
+      data: expect.objectContaining({ state: "stopped" }),
+    });
+    expect(lifecycle.provisionComputer).toHaveBeenCalledOnce();
+  });
+
+  it("keeps using a running computer that is where it belongs", async () => {
+    const running = {
+      ...stoppedBot.computer,
+      state: "running",
+      providerRef: "ecd-own",
+      kind: "wuying",
+      homeKey: "team-home",
+    };
+    const prisma = {
+      spaceMember: { count: vi.fn(async () => 1) },
+      bot: { findFirst: vi.fn().mockResolvedValue({ ...stoppedBot, computer: running }) },
+    } as unknown as PrismaClient;
+    const deps = {
+      ...routerDeps(prisma),
+      sandbox: { prepare: vi.fn().mockRejectedValue(new Error("stop after the check")) },
+    } as unknown as RouterDeps;
+    await new RPCHandler(createRouter(deps)).handle(
+      new Request("https://api.example.test/rpc/computer/boot", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ json: { botId: "bot-1" } }),
+      }),
+      { prefix: "/rpc", context: { actor } },
+    );
+    expect(lifecycle.computerStartsElsewhere).toHaveBeenCalledOnce();
+    expect(lifecycle.checkpointAndStopComputer).not.toHaveBeenCalled();
   });
 
   it("signals the Space when an in-progress boot settles", async () => {

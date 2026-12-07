@@ -3,6 +3,7 @@ import {
   ATTACHMENT_IMAGE_QUALITY,
   ATTACHMENT_MAX_BYTES,
   ATTACHMENT_MAX_COUNT,
+  isAttachmentImageMimeType,
 } from "@rakazo/contracts";
 import {
   attachmentExtensionForMimeType,
@@ -61,11 +62,12 @@ async function prepareImage(
   width: number | undefined,
   height: number | undefined,
 ) {
-  const mimeType = inferAttachmentMimeType(name, sourceMimeType ?? undefined);
-  // HEIC and HEIF are accepted as files, but a photo still converts to JPEG; if it cannot,
-  // report it as unsupported instead of sending a format that most viewers cannot open.
-  const needsConversion = mimeType === "image/heic" || mimeType === "image/heif";
-  const unconverted = needsConversion ? null : mimeType;
+  const inferred = inferAttachmentMimeType(name, sourceMimeType ?? undefined);
+  // Any file can be attached as a generic one, but a photo is only useful as an image the bot
+  // can see, so one in another format (such as HEIC) counts as unsupported here and is converted.
+  const mimeType = isAttachmentImageMimeType(inferred) ? inferred : null;
+  const needsConversion = mimeType === null;
+  const unconverted = mimeType;
   // Preserve animation and transparency in GIF and WebP images.
   if (mimeType === "image/gif" || mimeType === "image/webp") return { uri, name, mimeType };
   const needsResize = width && height && Math.max(width, height) > ATTACHMENT_IMAGE_MAX_EDGE;

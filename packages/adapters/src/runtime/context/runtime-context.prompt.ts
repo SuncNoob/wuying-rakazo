@@ -18,6 +18,8 @@ export function navigationSnapshotsPrompt(stored: AgentRunRequest["history"]): s
 
 export const SCREENSHOT_REMOVED_NOTE = "[Older screenshot removed; observe again if needed]";
 
+export const IMAGE_FILE_REMOVED_NOTE = "[Older image removed; read the file again if needed]";
+
 export const TOOL_IMAGE_REMOVED_NOTE = "[Older image removed; call the tool again if needed]";
 
 export const STALE_PAGE_STATE_NOTE =

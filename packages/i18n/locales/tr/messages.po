@@ -1024,6 +1024,10 @@ msgid "Access key secret"
 msgstr "Erişim anahtarı sırrı"
 
 #: apps/web/src/pages/integrations/McpServerForm.tsx
+msgid "Access token"
+msgstr "Erişim token'ı"
+
+#: apps/web/src/pages/integrations/McpServerForm.tsx
 msgid "Access token (optional)"
 msgstr "Erişim token'ı (isteğe bağlı)"
 
@@ -6379,14 +6383,6 @@ msgstr "Tam ekran"
 msgid "Gateway ID"
 msgstr "Ağ geçidi kimliği"
 
-#: apps/web/src/components/computers/ComputerProviderSettings.tsx
-msgid "Gateway token"
-msgstr "Ağ geçidi belirteci"
-
-#: apps/web/src/components/computers/ComputerProviderSettings.tsx
-msgid "Gateway URL"
-msgstr "Ağ geçidi URL'si"
-
 #: apps/mobile/app/(settings)/_layout.tsx
 #: apps/mobile/app/(settings)/account.tsx
 #: apps/web/src/pages/settings/settings-nav.ts
@@ -6530,6 +6526,10 @@ msgstr "Dokunsal geri bildirim"
 #: apps/mobile/app/(settings)/general.tsx
 msgid "Hardware keyboard"
 msgstr "Donanım klavyesi"
+
+#: apps/web/src/pages/onboarding/model-step.tsx
+msgid "Have a token or API key from a gateway? Choose the first option."
+msgstr "Bir ağ geçidinden aldığın token veya API anahtarı mı var? İlk seçeneği seç."
 
 #: apps/mobile/app/(settings)/mcp-server.tsx
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
@@ -7958,6 +7958,10 @@ msgstr "Model: {model}, {detail}"
 msgid "Models"
 msgstr "Modeller"
 
+#: apps/web/src/pages/onboarding/model-step.tsx
+msgid "Models are listed once the address and key are in. If none appear, type the exact model name."
+msgstr "Adres ve anahtar girilince modeller listelenir. Hiçbiri görünmezse modelin tam adını yaz."
+
 #: apps/web/src/components/billing/CreditChoice.tsx
 msgid "Models at provider cost"
 msgstr "Modeller sağlayıcı maliyetinden"
@@ -9005,6 +9009,10 @@ msgstr "Açık işler"
 #: apps/web/src/pages/onboarding/use-onboarding-model.ts
 msgid "OpenAI API"
 msgstr "OpenAI API"
+
+#: apps/web/src/pages/onboarding/use-onboarding-model.ts
+msgid "OpenAI-compatible (any token gateway)"
+msgstr "OpenAI uyumlu (herhangi bir token ağ geçidi)"
 
 #: apps/mobile/components/models/compatible-endpoint-form.tsx
 #: apps/web/src/pages/model-settings/compatible-model-fields.tsx
@@ -11502,6 +11510,10 @@ msgstr "Rakazo'da oturum aç"
 msgid "Sign in to your account, then link this provider in settings"
 msgstr "Hesabında oturum aç, sonra bu sağlayıcıyı ayarlardan bağla"
 
+#: apps/web/src/pages/integrations/McpServerForm.tsx
+msgid "Sign in with"
+msgstr "Şununla oturum aç"
+
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "Sign in with demo account"
 msgstr "Demo hesabıyla oturum aç"
@@ -12283,6 +12295,10 @@ msgstr "Bilgisayar, bir sonraki başlatmada seçilen zamandaki dosyaları alır.
 msgid "The computer gets these files when it next starts. Its current files stay restorable."
 msgstr "Bilgisayar bu dosyaları bir sonraki başlatmada alır. Mevcut dosyaları geri yüklenebilir kalır."
 
+#: apps/web/src/pages/onboarding/model-step.tsx
+msgid "The gateway’s API address, usually ending in /v1."
+msgstr "Ağ geçidinin API adresi; genellikle /v1 ile biter."
+
 #: packages/i18n/src/bot-removal.ts
 msgid "The group {names} will be deleted too, including its messages, files, and pages."
 msgstr "{names} grubu da mesajları, dosyaları ve sayfalarıyla birlikte silinecek."
@@ -12382,6 +12398,10 @@ msgstr "Paylaşılan bağlantı çalışmayı durdurur"
 #: packages/i18n/src/run-error.ts
 msgid "The sign-in token expired or was revoked. Connect that model provider again."
 msgstr "Oturum açma belirtecinin süresi doldu veya iptal edildi. Bu model sağlayıcısını yeniden bağla."
+
+#: apps/web/src/pages/onboarding/model-step.tsx
+msgid "The token or API key the gateway gave you. Leave it empty only if the server needs none."
+msgstr "Ağ geçidinin sana verdiği token veya API anahtarı. Yalnızca sunucu anahtar istemiyorsa boş bırak."
 
 #: apps/mobile/app/meeting-transcript.tsx
 #: apps/web/src/pages/shell/meetings/meeting-transcript.tsx
@@ -14144,3 +14164,189 @@ msgstr "Sıfır veri saklama"
 #: apps/web/src/components/vault/VaultItemEditor.tsx
 msgid "ZIP or postal code"
 msgstr "Posta kodu"
+
+#: apps/web/src/components/messages/ToolActivityDisclosure.tsx
+msgid "{failedCount, plural, one {# failed} other {# failed}}"
+msgstr "{failedCount, plural, one {# başarısız} other {# başarısız}}"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "**Flange built and measured**\n"
+"\n"
+"- Bounding box 120 × 120 × 12 mm\n"
+"- Volume 115,672 mm³, 0.01% off the target\n"
+"- Closed mesh, 7 through holes, 0 non-manifold edges\n"
+"\n"
+"Files: flange.blend, flange.stl, render.png"
+msgstr "**Flanş oluşturuldu ve ölçüldü**\n"
+"\n"
+"- Sınırlayıcı kutu 120 × 120 × 12 mm\n"
+"- Hacim 115.672 mm³, hedeften %0,01 sapma\n"
+"- Kapalı ağ, 7 açık delik, 0 manifold olmayan kenar\n"
+"\n"
+"Dosyalar: flange.blend, flange.stl, render.png"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "**Survey ready: 18 papers, all checked**\n"
+"\n"
+"- Every title and year was read from the paper's own page, not from memory\n"
+"- 4 method families, an 11-row comparison table, 5 open questions\n"
+"- 2 claims marked as not verified\n"
+"\n"
+"Files: report.md, sources.json"
+msgstr "**Tarama hazır: 18 makale, hepsi kontrol edildi**\n"
+"\n"
+"- Her başlık ve yıl bellekten değil, makalenin kendi sayfasından alındı\n"
+"- 4 yöntem ailesi, 11 satırlık karşılaştırma tablosu, 5 açık soru\n"
+"- 2 iddia doğrulanmadı olarak işaretlendi\n"
+"\n"
+"Dosyalar: report.md, sources.json"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "**Video ready: 42 seconds, 3 shots**\n"
+"\n"
+"- 9 generated clips with the same fox in each, described once in a character sheet\n"
+"- Narration in two voices, music under it, subtitles burned in\n"
+"- 1280 × 720 MP4, 14 MB\n"
+"\n"
+"Files: moon-lake.mp4, shots.json"
+msgstr "**Video hazır: 42 saniye, 3 sahne**\n"
+"\n"
+"- Her birinde aynı tilkinin olduğu 9 üretilmiş klip; tilki bir karakter sayfasında bir kez tanımlandı\n"
+"- İki sesle anlatım, arkada müzik, videoya gömülü altyazılar\n"
+"- 1280 × 720 MP4, 14 MB\n"
+"\n"
+"Dosyalar: moon-lake.mp4, shots.json"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "3D modeler"
+msgstr "3B modelleyici"
+
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+msgid "Add cloud computer"
+msgstr "Bulut bilgisayar ekle"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Alibaba Cloud or RAM AccessKey ID"
+msgstr "Alibaba Cloud veya RAM AccessKey kimliği"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Alibaba Cloud or RAM AccessKey secret"
+msgstr "Alibaba Cloud veya RAM AccessKey gizli anahtarı"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "An AccessKey that can start, stop and sign in to the cloud computer, and issue the token bots reach it with. Better than your main account's: a RAM user's, created in the RAM console (ram.console.aliyun.com) and allowed only ecd:DescribeDesktops, ecd:StartDesktops, ecd:StopDesktops, ecd:GetAuthCode, ecd:GetLatestThirdAppAccessToken and ecd:CreateThirdAppAccessToken."
+msgstr "Bulut bilgisayarı başlatıp durdurabilen, ekranına oturum açabilen ve botların ona ulaştığı belirteci verebilen bir AccessKey. Ana hesabınkinden daha iyisi: RAM konsolunda (ram.console.aliyun.com) oluşturulan ve yalnızca ecd:DescribeDesktops, ecd:StartDesktops, ecd:StopDesktops, ecd:GetAuthCode, ecd:GetLatestThirdAppAccessToken ve ecd:CreateThirdAppAccessToken izni olan bir RAM kullanıcısınınki."
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "Builds parts in Blender by script and measures them before delivery"
+msgstr "Blender'da betikle parça oluşturur ve teslimden önce ölçer"
+
+#: apps/mobile/app/bot-settings.tsx
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+#: apps/web/src/pages/shell/computers/cloud-computer-picker.tsx
+msgid "Cloud computer"
+msgstr "Bulut bilgisayar"
+
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+msgid "Computer name"
+msgstr "Bilgisayar adı"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Convenience account ID"
+msgstr "Kolay hesap kimliği"
+
+#: apps/web/src/pages/shell/computers/cloud-computer-picker.tsx
+msgid "Could not change the computer"
+msgstr "Bilgisayar değiştirilemedi"
+
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+msgid "Could not delete the cloud computer"
+msgstr "Bulut bilgisayar silinemedi"
+
+#: apps/mobile/app/bot-settings.tsx
+#: apps/web/src/pages/shell/computers/cloud-computer-picker.tsx
+msgid "Default ({defaultName})"
+msgstr "Varsayılan ({defaultName})"
+
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+msgid "Its bots go back to the default computer."
+msgstr "Botları varsayılan bilgisayara döner."
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "Literature surveys and data analysis you can check"
+msgstr "Doğrulayabileceğiniz literatür taramaları ve veri analizleri"
+
+#: apps/web/src/pages/shell/computers/use-computer-controls.tsx
+msgid "Open here"
+msgstr "Burada aç"
+
+#: apps/web/src/pages/shell/computers/computer-idle-sleep.tsx
+msgid "Power off when idle"
+msgstr "Boştayken kapat"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "Research assistant"
+msgstr "Araştırma asistanı"
+
+#: apps/mobile/app/bot-settings.tsx
+#: apps/web/src/pages/shell/computers/cloud-computer-picker.tsx
+msgid "Runs on"
+msgstr "Şurada çalışır"
+
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+msgid "Share with everyone"
+msgstr "Herkesle paylaş"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "Short AI videos with voice-over, music and subtitles"
+msgstr "Seslendirme, müzik ve altyazılı kısa yapay zekâ videoları"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Shown once, when the AccessKey is created. It is saved encrypted and never shown here again."
+msgstr "AccessKey oluşturulurken yalnızca bir kez gösterilir. Şifrelenmiş olarak kaydedilir ve burada bir daha gösterilmez."
+
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+msgid "Shown when you choose where a bot runs. Use a name you will recognize, such as Office Windows."
+msgstr "Bir botun nerede çalışacağını seçerken gösterilir. Tanıyacağınız bir ad kullanın, örneğin “Ofis Windows”."
+
+#: apps/web/src/lib/computers/computer-screen.ts
+msgid "The cloud computer refused the sign-in. Check its user in Settings."
+msgstr ""
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "The cloud computer's ID, starting with ecd-. It is in the cloud computer list of the Wuying console (ecd.console.aliyun.com)."
+msgstr "ecd- ile başlayan bulut bilgisayar kimliği. Wuying konsolundaki (ecd.console.aliyun.com) bulut bilgisayar listesinde yer alır."
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "The convenience account the cloud computer is assigned to: the user name you sign in to the Wuying client with. The console shows it on the cloud computer. The live screen signs in as this account."
+msgstr "Bulut bilgisayarın atandığı kolay hesap: Wuying istemcisine giriş yaptığınız kullanıcı adı. Konsol bunu bulut bilgisayarın bilgilerinde gösterir. Canlı ekran bu hesapla oturum açar."
+
+#: apps/web/src/lib/computers/computer-screen.ts
+#: apps/web/src/pages/shell/computers/use-computer-controls.tsx
+msgid "The screen is open in another window"
+msgstr "Ekran başka bir pencerede açık"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "Video maker"
+msgstr "Video yapımcısı"
+
+#: apps/web/src/pages/auth/Paywall.tsx
+msgid "Web and desktop apps"
+msgstr "Web ve masaüstü uygulamaları"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Where the cloud computer is, such as cn-hangzhou or cn-shanghai; the console shows it. Leave it empty for cn-hangzhou."
+msgstr "Bulut bilgisayarın bulunduğu bölge, örneğin cn-hangzhou veya cn-shanghai; konsol bunu gösterir. cn-hangzhou için boş bırakın."
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Wuying instance ID"
+msgstr "Wuying örnek kimliği"

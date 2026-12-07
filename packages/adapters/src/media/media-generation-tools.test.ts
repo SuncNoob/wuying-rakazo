@@ -4,8 +4,14 @@ import { toolRequiresApproval } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { describe, expect, it, vi } from "vitest";
 import { selectBuiltinToolsForRun } from "../runs/tools/run-tool-selection.js";
+import { builtinAgentTools } from "../tools/builtin.tool-definition.js";
 import { FakeMediaGenerationProvider } from "./media-generation-provider.js";
-import { generateMediaFromTool } from "./media-generation-tools.js";
+import {
+  generateMediaFromTool,
+  imageToolForReferences,
+  mediaImagePaths,
+  videoToolForModels,
+} from "./media-generation-tools.js";
 
 const run = { id: "run", threadId: "thread", botId: "bot", spaceId: "space", userId: "owner" };
 const context: AdapterContext = {
@@ -214,12 +220,20 @@ describe("bot media tools", () => {
     }
     expect(externalEffect.create).not.toHaveBeenCalled();
   });
-  it("enforces durable two-submission limit", async () => {
+  it("enforces durable per-run limits: six images, two videos", async () => {
     const { options, externalEffect, provider } = setup();
     externalEffect.create.mockRejectedValue({ code: "P2002" });
     const generate = vi.spyOn(provider, "generateImage");
     expect(await generateMediaFromTool(options)).toMatchObject({
-      error: expect.stringContaining("limit reached"),
+      error: "Image limit reached (6 per run).",
+    });
+    expect(externalEffect.create).toHaveBeenCalledTimes(6);
+    expect(externalEffect.create.mock.calls.map(([call]) => call.data.idempotencyKey)).toContain(
+      "media-image:run:5",
+    );
+    externalEffect.create.mockClear();
+    expect(await generateMediaFromTool({ ...options, name: "generate_video" })).toMatchObject({
+      error: "Video limit reached (2 submissions per run).",
     });
     expect(externalEffect.create).toHaveBeenCalledTimes(2);
     expect(generate).not.toHaveBeenCalled();
@@ -244,6 +258,82 @@ describe("bot media tools", () => {
       }),
     );
     expect(publish).not.toHaveBeenCalled();
+  });
+  it("lets a bot choose a video model and length the deployment offers, and saves them", async () => {
+    const { options, externalEffect, provider } = setup();
+    Object.assign(provider, {
+      videoModels: [
+        { id: "short-model", seconds: [5] },
+        { id: "long-model", seconds: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] },
+      ],
+    });
+    const generate = vi.spyOn(provider, "generateVideo");
+    const video = (args: Record<string, unknown>) =>
+      generateMediaFromTool({ ...options, name: "generate_video", args });
+    expect(await video({ prompt: "fox", model: "long-model", seconds: 12 })).toMatchObject({
+      status: "queued",
+    });
+    expect(generate).toHaveBeenLastCalledWith(
+      { prompt: "fox", model: "long-model", seconds: 12 },
+      expect.anything(),
+    );
+    expect(externalEffect.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          request: expect.objectContaining({ model: "long-model", seconds: 12 }),
+        }),
+      }),
+    );
+    // The default model and length when the bot names neither.
+    await video({ prompt: "fox" });
+    expect(generate).toHaveBeenLastCalledWith(
+      { prompt: "fox", model: "short-model", seconds: 5 },
+      expect.anything(),
+    );
+    generate.mockClear();
+    externalEffect.create.mockClear();
+    expect(await video({ prompt: "fox", model: "other" })).toEqual({
+      error: "Unknown video model. Choose one of: short-model, long-model.",
+    });
+    expect(await video({ prompt: "fox", model: "short-model", seconds: 10 })).toEqual({
+      error: "short-model makes clips of 5 seconds.",
+    });
+    expect(await video({ prompt: "fox", model: "long-model", seconds: 1.5 })).toHaveProperty(
+      "error",
+    );
+    expect(await video({ jobId: "local-job", seconds: 10 })).toHaveProperty("error");
+    expect(generate).not.toHaveBeenCalled();
+    expect(externalEffect.create).not.toHaveBeenCalled();
+  });
+  it("refuses a model or length when the deployment offers no choice", async () => {
+    const { options, externalEffect } = setup();
+    expect(
+      await generateMediaFromTool({
+        ...options,
+        name: "generate_video",
+        args: { prompt: "fox", seconds: 10 },
+      }),
+    ).toEqual({
+      error: "This deployment has one video model of a fixed length. Send only a prompt.",
+    });
+    expect(externalEffect.create).not.toHaveBeenCalled();
+  });
+  it("describes the offered models and lengths to the bot", () => {
+    const tool = builtinAgentTools.find((entry) => entry.name === "generate_video")!;
+    expect(videoToolForModels(tool, undefined)).toBe(tool);
+    const offered = videoToolForModels(tool, [
+      { id: "wan3.0-video-prime", seconds: Array.from({ length: 29 }, (_, i) => i + 2) },
+      { id: "wan2.5-t2v-preview", seconds: [5, 10] },
+    ]);
+    expect(offered.description).toContain(
+      "Models, the default first: wan3.0-video-prime (2–30 seconds); wan2.5-t2v-preview (5 or 10 seconds).",
+    );
+    expect(offered.inputSchema.properties).toMatchObject({
+      prompt: { type: "string" },
+      jobId: { type: "string" },
+      model: { enum: ["wan3.0-video-prime", "wan2.5-t2v-preview"] },
+      seconds: { type: "integer", minimum: 2, maximum: 30 },
+    });
   });
   it("scopes polling to the owner, bot and thread and never accepts arbitrary provider IDs", async () => {
     const { options, externalEffect, provider } = setup();
@@ -384,5 +474,121 @@ describe("bot media tools", () => {
     expect(await generateMediaFromTool(options)).toHaveProperty("error");
     expect(await generateMediaFromTool(options)).toHaveProperty("error");
     expect(attach).not.toHaveBeenCalled();
+  });
+
+  it("sends the images it was given, records where they came from, and saves the image", async () => {
+    const { options, externalEffect, provider } = setup();
+    const generate = vi.spyOn(provider, "generateImage");
+    const reference = {
+      role: "reference" as const,
+      bytes: new Uint8Array([1]),
+      mimeType: "image/png" as const,
+    };
+    const saveImage = vi.fn().mockResolvedValue("library/characters/fox/sheet.png");
+
+    expect(
+      await generateMediaFromTool({
+        ...options,
+        images: { inputs: [reference], paths: [{ role: "reference", path: "refs/fox.png" }] },
+        saveImage,
+      }),
+    ).toEqual({
+      status: "completed",
+      artifactId: "artifact",
+      path: "library/characters/fox/sheet.png",
+    });
+    expect(generate).toHaveBeenCalledWith({ prompt: "draw", images: [reference] }, context);
+    expect(externalEffect.create.mock.calls[0]![0].data.request).toMatchObject({
+      images: [{ role: "reference", path: "refs/fox.png" }],
+    });
+    expect(saveImage).toHaveBeenCalledOnce();
+  });
+  it("draws in the shape asked for and records it", async () => {
+    const { options, externalEffect, provider } = setup();
+    const generate = vi.spyOn(provider, "generateImage");
+    await generateMediaFromTool({ ...options, args: { prompt: "draw", aspect: "16:9" } });
+    expect(generate).toHaveBeenCalledWith({ prompt: "draw", aspect: "16:9" }, context);
+    expect(externalEffect.create.mock.calls[0]![0].data.request).toMatchObject({ aspect: "16:9" });
+    expect(mediaImagePaths("generate_image", provider, { prompt: "draw", aspect: "2:1" })).toEqual({
+      error: expect.stringContaining("16:9, 9:16, 1:1, 4:3, 3:4"),
+    });
+  });
+});
+
+describe("media image inputs", () => {
+  const provider = {
+    imageReferences: 9,
+    videoModels: [
+      { id: "wan3.0-video", seconds: [5], references: 10, frames: true },
+      { id: "wan2.7-t2v", seconds: [5] },
+    ],
+  } as unknown as Parameters<typeof mediaImagePaths>[1];
+
+  it("orders frames before references and keeps each path's role", () => {
+    expect(
+      mediaImagePaths("generate_video", provider, {
+        prompt: "x",
+        first_frame: "shots/1-start.png",
+        last_frame: "shots/1-end.png",
+      }),
+    ).toEqual({
+      paths: [
+        { role: "first_frame", path: "shots/1-start.png" },
+        { role: "last_frame", path: "shots/1-end.png" },
+      ],
+    });
+    expect(
+      mediaImagePaths("generate_image", provider, {
+        prompt: "x",
+        reference_images: ["a.png", "b.png"],
+      }),
+    ).toEqual({
+      paths: [
+        { role: "reference", path: "a.png" },
+        { role: "reference", path: "b.png" },
+      ],
+    });
+  });
+
+  it.each([
+    [{ reference_images: ["a.png"], first_frame: "f.png" }, "not both"],
+    [{ last_frame: "l.png" }, "needs a first_frame"],
+    [{ model: "wan2.7-t2v", reference_images: ["a.png"] }, "wan2.7-t2v takes no images"],
+    [{ reference_images: Array.from({ length: 11 }, () => "a.png") }, "at most 10"],
+  ])("refuses video images that cannot work: %o", (extra, message) => {
+    expect(mediaImagePaths("generate_video", provider, { prompt: "x", ...extra })).toEqual({
+      error: expect.stringContaining(message),
+    });
+  });
+
+  it("refuses references the image model cannot take", () => {
+    expect(
+      mediaImagePaths("generate_image", { imageReferences: 0 } as never, {
+        prompt: "x",
+        reference_images: ["a.png"],
+      }),
+    ).toEqual({ error: "This image model takes no reference images." });
+  });
+
+  it("offers image inputs only where a model takes them", () => {
+    const video = builtinAgentTools.find((tool) => tool.name === "generate_video")!;
+    const image = builtinAgentTools.find((tool) => tool.name === "generate_image")!;
+    const offered = videoToolForModels(video, provider.videoModels);
+    const properties = offered.inputSchema.properties as Record<string, { maxItems?: number }>;
+    expect(properties.reference_images?.maxItems).toBe(10);
+    expect(properties).toHaveProperty("first_frame");
+    expect(offered.description).toContain("wan3.0-video also take images");
+    expect(
+      videoToolForModels(video, [{ id: "wan2.7-t2v", seconds: [5] }]).inputSchema.properties,
+    ).not.toHaveProperty("reference_images");
+    expect(
+      (
+        imageToolForReferences(image, 9).inputSchema.properties as Record<
+          string,
+          { maxItems?: number }
+        >
+      ).reference_images?.maxItems,
+    ).toBe(9);
+    expect(imageToolForReferences(image, 0)).toBe(image);
   });
 });

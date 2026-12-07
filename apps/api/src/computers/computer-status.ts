@@ -1,4 +1,5 @@
 import {
+  computerSleepsWhenIdle,
   DISK_WARNING_PERCENT,
   diskUsedPercent,
   holdsUserControl,
@@ -67,6 +68,7 @@ export function toComputerStatus(
     diskUsedBytes?: bigint | null;
     diskFreeBytes?: bigint | null;
     diskDismissedPercent?: number | null;
+    idleSleep?: boolean | null;
     controlUserId?: string | null;
     controlLeaseId?: string | null;
     userId?: string | null;
@@ -132,5 +134,8 @@ export function toComputerStatus(
     terminalAvailable: capabilities.terminal,
     ...(capabilities.runsOnUserMachine ? { runsOnUserMachine: true } : {}),
     ...(diskFull ? { diskFullPercent: diskPercent } : {}),
+    ...(computer && kind !== "desktop" && kind !== "none"
+      ? { idleSleep: computerSleepsWhenIdle(computer) }
+      : {}),
   };
 }

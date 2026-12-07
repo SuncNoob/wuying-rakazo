@@ -39,6 +39,7 @@ import {
   renderableMessageBlocks,
   shouldRenderToolCard,
   toolStepCount,
+  toolStepFailures,
 } from "../../../lib/chat/tool-activity-view";
 import { messageProviderLabel } from "../../../lib/integrations/messaging";
 import type { ArtifactTarget } from "../../../lib/pages/artifact-open";
@@ -284,7 +285,11 @@ export const MessageView = memo(function MessageView({
         <>
           {messageContext}
           <div className="relative">
-            <ToolOnlyNarration blocks={visibleNarrationBlocks} live={isLive} />
+            <ToolOnlyNarration
+              blocks={visibleNarrationBlocks}
+              live={isLive}
+              startedAt={message.createdAt}
+            />
             {hoverActions}
           </div>
         </>
@@ -307,7 +312,10 @@ export const MessageView = memo(function MessageView({
                       key={i}
                       live={isLive}
                       stepCount={toolStepCount(block.steps)}
+                      failedCount={toolStepFailures(block.steps)}
                       durationMs={block.durationMs}
+                      startedAt={message.createdAt}
+                      current={block.steps.at(-1)?.detail ?? block.steps.at(-1)?.label}
                     >
                       <ToolSteps
                         steps={block.steps}

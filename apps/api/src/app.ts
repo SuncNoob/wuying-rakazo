@@ -158,6 +158,7 @@ import { mountMeetingWebhook } from "./meetings/meeting-routes.js";
 import { startMessagingRuntime } from "./messaging/messaging-runtime.js";
 import { settleWithTimeout } from "./messaging/team-chat-startup.js";
 import { recordSignInEnded } from "./models/model-connect-analytics.js";
+import { createOnlineLimit } from "./online-limit.js";
 import type { RouterDeps } from "./router.js";
 import { createRouter, routerEnv } from "./router.js";
 import { handleHttpError } from "./rpc-errors.js";
@@ -477,6 +478,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     webOrigin: env.webOrigin,
     signupsEnabled: env.signupsEnabled,
     signupAllowlist: env.signupAllowlist,
+    maxUsers: env.maxUsers,
     admitsSignup: env.desktopStackToken ? localSignupAdmitter(env.desktopStackToken) : undefined,
     email,
     logger: authLibraryLogger("auth.request.failed"),
@@ -844,6 +846,9 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     sandboxProvider: env.sandboxProvider,
     prisma,
   });
+  const onlineLimit = env.maxOnlineUsers
+    ? createOnlineLimit(prisma, env.maxOnlineUsers)
+    : undefined;
   if (userDeviceHub && userDevices) {
     mountUserDeviceRoutes(app, {
       prisma,
@@ -868,7 +873,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
       return c.redirect(target.toString());
     });
   }
-  mountRpcRoute(app, router, requestSession, env);
+  mountRpcRoute(app, router, requestSession, env, onlineLimit);
   mountBotAccess(app, { ...routerDeps, router, encryptionKey: env.encryptionKey }, mcpAuth);
   mountAccountExportRoute(app, { prisma, auth, artifacts, home });
   mountAuditExportRoute(app, { prisma, sessionActor });

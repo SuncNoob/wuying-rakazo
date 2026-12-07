@@ -145,34 +145,34 @@ describePostgres("agent home storage records (PostgreSQL)", () => {
         data: { savedAt: savedAt(revision) },
       });
 
-    // The day's first save and the newest two stay.
+    // Only the newest two stay.
     expect((await records.prune(homeKey, storageId, savedAt("rev-5"))).sort()).toEqual([
+      "rev-1",
       "rev-2",
       "rev-3",
     ]);
     expect((await records.versions(homeKey))?.versions.map((v) => v.revision)).toEqual([
       "rev-5",
       "rev-4",
-      "rev-1",
     ]);
     expect((await records.revisions([storageId])).get(storageId)).toEqual(
-      new Set(["rev-1", "rev-4", "rev-5"]),
+      new Set(["rev-4", "rev-5"]),
     );
 
-    await expect(records.restore(homeKey, storageId, "rev-1")).rejects.toThrow(
+    await expect(records.restore(homeKey, storageId, "rev-4")).rejects.toThrow(
       HomeRestoreRunningError,
     );
     await system.computer.update({ where: { id: computer.id }, data: { state: "suspended" } });
     await expect(records.restore(homeKey, storageId, "rev-2")).rejects.toThrow(
       HomeVersionNotFoundError,
     );
-    await records.restore(homeKey, storageId, "rev-1");
+    await records.restore(homeKey, storageId, "rev-4");
     expect(
       await system.computer.findUniqueOrThrow({
         where: { id: computer.id },
         select: { homeStorageRevision: true, homeRevision: true, restorePending: true },
       }),
-    ).toEqual({ homeStorageRevision: "rev-1", homeRevision: "rev-1", restorePending: true });
+    ).toEqual({ homeStorageRevision: "rev-4", homeRevision: "rev-4", restorePending: true });
     // A prune right after never drops the restored revision, however old it is.
     expect(await records.prune(homeKey, storageId, savedAt("rev-5"))).toEqual([]);
 

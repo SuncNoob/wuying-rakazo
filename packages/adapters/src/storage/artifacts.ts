@@ -61,6 +61,11 @@ async function writeAll(handle: FileHandle, chunks: AsyncIterable<Uint8Array>) {
  * current key in 64 KiB authenticated segments, unless the keys have
  * `encryptWrites` off; plaintext files stay readable either way.
  */
+/** The same bytes as a plain Uint8Array, without copying a file that may be large. */
+function bytesOf(buffer: Buffer): Uint8Array {
+  return new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
+}
+
 export class LocalArtifactStore implements ArtifactStore {
   constructor(
     private readonly root: string,
@@ -108,13 +113,13 @@ export class LocalArtifactStore implements ArtifactStore {
   async get(id: string, context: AdapterContext) {
     const handle = await open(this.file(context.spaceId, id), constants.O_RDONLY | O_NOFOLLOW);
     try {
-      if (!isSealedArtifact(await readHead(handle))) return new Uint8Array(await handle.readFile());
+      if (!isSealedArtifact(await readHead(handle))) return bytesOf(await handle.readFile());
       if (!this.keys) throw new Error("Artifact is encrypted but no content keys are configured");
       const parts: Buffer[] = [];
       const stream = handle.createReadStream({ start: 0, autoClose: false });
       for await (const part of openArtifact(this.keyIn(context.spaceId), id, stream))
         parts.push(part);
-      return new Uint8Array(Buffer.concat(parts));
+      return bytesOf(Buffer.concat(parts));
     } finally {
       await handle.close();
     }

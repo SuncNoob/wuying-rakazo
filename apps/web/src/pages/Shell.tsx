@@ -722,6 +722,7 @@ function SpaceShell({ sidebarScrollRef }: { sidebarScrollRef: Ref<HTMLDivElement
         user={session.data?.user}
         boardEnabled={hasLab(bootstrapMe?.labs, "board")}
         navLinks={desktopBridge() ? [] : (bootstrapMe?.navLinks ?? [])}
+        hiddenFeatures={bootstrapMe?.hiddenFeatures ?? []}
         openSettings={openSettings}
         openIntegrations={() => setOverlay({ kind: "integrations" })}
         openSkills={() => setOverlay({ kind: "skills" })}
@@ -862,6 +863,7 @@ function SpaceShell({ sidebarScrollRef }: { sidebarScrollRef: Ref<HTMLDivElement
         onCoversChat={setPanelCoversChat}
         onOverlays={setPanelOverlays}
         computerOpen={computerOpen}
+        onCloudComputerChosen={computerControls.onCloudComputerChosen}
         computerPanel={
           active ? (
             <ComputerPanel

@@ -56,8 +56,10 @@ export async function createReplyState(
     lastDiscardedMidTurnNarration: "",
     explicitNoResponse: false,
     assistantTurnText: "",
+    heldLiveText: "",
     midTurnUserTexts: [],
     midTurnProgressCount: 0,
+    lastInterimMessageAt: Number.NEGATIVE_INFINITY,
     turnStartedAtMs: run.startedAt?.getTime() ?? Date.now(),
     progressBudgetStart: 0,
     steeringReplyPending: false,
@@ -71,6 +73,7 @@ export async function createReplyState(
     pendingToolNames: [],
     toolCalls: [],
     toolOutcomes: new Map(),
+    toolFailures: new Map(),
     toolStepCalls: new Map(),
     keptResultChars: 0,
     pendingProgress: "",
@@ -82,7 +85,7 @@ export async function createReplyState(
   const priorProgress = await deps.prisma.message.findMany({
     where: { runId: run.id, role: "bot" },
     orderBy: { seq: "asc" },
-    select: { id: true, blocks: true, clientNonce: true },
+    select: { id: true, blocks: true, clientNonce: true, createdAt: true },
   });
   for (const message of priorProgress) {
     if (!isUserProgressClientNonce(message.clientNonce)) continue;
@@ -91,6 +94,7 @@ export async function createReplyState(
     reply.midTurnUserTexts.push(text);
     reply.publishedMidTurnUserMessage = true;
     reply.midTurnProgressCount += 1;
+    reply.lastInterimMessageAt = message.createdAt.getTime();
   }
   return reply;
 }
@@ -99,11 +103,16 @@ export function recordExplicitNoResponse(reply: ReplyState, text: string) {
   reply.explicitNoResponse ||= isExactNoResponse(text) || /\bNO_RESPONSE\b/.test(text);
 }
 
-/** Durable interim messages only on genuinely long turns, capped per run. */
+/** Durable interim messages only on genuinely long turns: a few at will, then spaced out. */
 export function canPublishDurableProgress(reply: ReplyState) {
+  const now = Date.now();
   return (
     reply.steeringReplyPending ||
-    midTurnProgressBudgetAllows(progressSinceBudgetStart(reply), Date.now() - reply.turnStartedAtMs)
+    midTurnProgressBudgetAllows(
+      progressSinceBudgetStart(reply),
+      now - reply.turnStartedAtMs,
+      now - reply.lastInterimMessageAt,
+    )
   );
 }
 
@@ -139,6 +148,7 @@ function progressSinceBudgetStart(reply: ReplyState) {
 function nextProgressNonce(ctx: RunContext) {
   const { reply } = ctx.state;
   reply.steeringReplyPending = false;
+  reply.lastInterimMessageAt = Date.now();
   return userProgressClientNonce(ctx.run.id, reply.midTurnProgressCount++);
 }
 
@@ -200,11 +210,13 @@ export function withReplyToolOutcomes(
 ): MessageBlock[] {
   return withToolStepOutcomes(
     reply.messageSegments,
-    reply.toolCalls.map(({ label, executionId, tool }) => ({
+    reply.toolCalls.map(({ label, executionId, tool, detail }) => ({
       label,
       outcome: reply.toolOutcomes.get(executionId) ?? unfinished,
       tool,
       call: reply.toolStepCalls.get(executionId),
+      detail,
+      error: reply.toolFailures.get(executionId),
     })),
   );
 }
@@ -284,9 +296,10 @@ export async function flushProgress(ctx: RunContext) {
 /**
  * Text the bot wrote before a step. It is posted as an interim message when the budget allows
  * and it fits; otherwise it is a note on that step, kept out of the reply. Returns the note so
- * the caller can show it as the working line.
+ * the caller can show it as the working line. Text that goes with what the step itself puts in
+ * the chat, a connect card or a file, is posted whatever the budget.
  */
-export async function publishMidTurnNarration(ctx: RunContext, beforeConnectCard = false) {
+export async function publishMidTurnNarration(ctx: RunContext, goesWithStep = false) {
   const { run } = ctx;
   const { reply } = ctx.state;
   const extracted = extractNarrationText(reply.messageSegments, reply.currentTextSegment);
@@ -303,7 +316,7 @@ export async function publishMidTurnNarration(ctx: RunContext, beforeConnectCard
   const promotes = runPromotesMidTurnNarration(run.trigger);
   if (
     text.length <= USER_PROGRESS_MESSAGE_MAX_LENGTH &&
-    (canPublishDurableNarration(ctx) || (beforeConnectCard && narrationBecomesMessages(ctx)))
+    (canPublishDurableNarration(ctx) || (goesWithStep && narrationBecomesMessages(ctx)))
   ) {
     reply.workingNotes.length = 0;
     reply.narrationStatusShowing = false;
@@ -347,6 +360,31 @@ export async function publishNarrationBeforeAsk(ctx: RunContext) {
   reply.pendingProgress = "";
   reply.redactor.skip();
   await publishInterimMessage(ctx, text);
+}
+
+/** Colours and cursor moves, which only a terminal reads. */
+const TERMINAL_SEQUENCE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;?]*[A-Za-z]`, "g");
+
+/**
+ * A running command's latest line as the working line, so long work shows that it is moving
+ * and where it is. It replaces the bot's own note, which stays on the step.
+ */
+export async function showCommandOutputStatus(ctx: RunContext, output: string) {
+  const { deps, run, runId, bot, thread } = ctx;
+  if (ctx.scripted || holdsTransientProgress(ctx)) return;
+  const line = output
+    .replaceAll(TERMINAL_SEQUENCE, "")
+    .split(/[\r\n]+/)
+    .findLast((text) => text.trim());
+  if (!line) return;
+  await deps.events.append({
+    spaceId: run.spaceId,
+    threadId: thread.id,
+    botId: bot.id,
+    type: "thread.progress",
+    runId,
+    payload: { text: narrationStatusLine(line), activity: true },
+  });
 }
 
 /**

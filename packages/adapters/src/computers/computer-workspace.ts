@@ -456,12 +456,15 @@ export async function checkpointComputerWorkspace(
       await use(bytes);
     };
     for await (const file of sandbox.exportWorkspace(computer, context, limits)) {
+      // A provider that reads on past a cancelled save must not have its files stored.
+      context.signal.throwIfAborted();
       if (shouldSkipPortableWorkspaceFile(file.path)) continue;
       if (++copied.files > limits.maxFiles) throw new WorkspaceTooLargeError("files");
       // Even an empty file takes an inode and usually a block.
       await use(FILE_DISK_OVERHEAD_BYTES);
       await writePortableFile(staging.path, file, count);
     }
+    context.signal.throwIfAborted();
     record?.onExported?.();
     if ((await lifecycle())?.screenGeneration !== before?.screenGeneration) return undefined;
     const excluded = record && (await deletedTeamBotFolders(record.prisma, record.computer));
@@ -490,6 +493,57 @@ async function freeDisk(directory: string) {
   return Number(disk.bavail) * Number(disk.bsize) - SAVE_DISK_RESERVE_BYTES;
 }
 
+/**
+ * The longest a run's save holds its Team Computer as "suspending". Shorter than the age at which
+ * a lifecycle claim counts as abandoned, so a claim that old never has a save still running
+ * behind it, and other bots wait on one save for minutes at most.
+ */
+export const RUN_SAVE_CLAIM_MS = 4 * 60_000;
+
+/** A run's save was given up at RUN_SAVE_CLAIM_MS; the idle sleep saves the workspace again. */
+export class WorkspaceSaveTimedOutError extends Error {
+  constructor() {
+    super("The workspace save ran out of time");
+    this.name = "WorkspaceSaveTimedOutError";
+  }
+}
+
+/**
+ * Runs a save for at most RUN_SAVE_CLAIM_MS. The save is cancelled at the deadline, and a
+ * provider that ignores the cancel still cannot hold the caller, and so its claim, past it.
+ */
+async function withinRunSaveBound<T>(
+  context: AdapterContext,
+  save: (context: AdapterContext) => Promise<T>,
+): Promise<T> {
+  const deadline = new AbortController();
+  const timer = setTimeout(
+    () => deadline.abort(new WorkspaceSaveTimedOutError()),
+    RUN_SAVE_CLAIM_MS,
+  );
+  const expired = new Promise<never>((_, reject) => {
+    deadline.signal.addEventListener("abort", () => reject(deadline.signal.reason), { once: true });
+  });
+  const saving = save({ ...context, signal: AbortSignal.any([context.signal, deadline.signal]) });
+  // Once the deadline has answered for it, whatever the save does later has no one to tell.
+  saving.catch(() => undefined);
+  try {
+    return await Promise.race([saving, expired]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Whether the provider running `computer` keeps its disk when it stops. */
+export function providerKeepsHome(
+  sandbox: SandboxProvider,
+  computer: ComputerRef,
+): Promise<boolean> {
+  return (
+    sandbox.keepsHome?.(computer) ?? Promise.resolve(sandbox.describe().capabilities.persistentHome)
+  );
+}
+
 /** Remote exports quiesce browsers, so a run must not checkpoint while peers are driving them. */
 export async function checkpointRunComputerWorkspace(
   deps: { home: AgentHomeStore; sandbox: SandboxProvider; prisma: PrismaClient },
@@ -504,6 +558,10 @@ export async function checkpointRunComputerWorkspace(
   ) {
     return checkpointAndRecordComputerWorkspace(deps, computerRecord, computer, context);
   }
+  // A shared home on a computer that keeps its own disk is not copied when a run ends. There the
+  // copy is only a backup, and reading it back holds the computer from every other bot for as
+  // long as the home is large. The idle sleep and a move to another computer still save it.
+  if (await providerKeepsHome(deps.sandbox, computer)) return undefined;
   const now = new Date();
   const ownLease = context.screenLeaseId ? parseScreenLeaseId(context.screenLeaseId) : undefined;
   const claimed = await deps.prisma.computer.updateMany({
@@ -529,13 +587,16 @@ export async function checkpointRunComputerWorkspace(
   });
   // The last finishing run or the already scheduled idle job will checkpoint the shared home.
   if (claimed.count !== 1) return undefined;
+  // A start that takes an abandoned claim over moves the row out of "suspending", so nothing
+  // this save writes afterwards lands on that start. The row's stamp cannot tell the claim:
+  // a person holding the screen renews their hold every few seconds, and each renewal moves it.
+  const claim = { id: computerRecord.id, state: "suspending", providerRef: computer.providerRef };
   try {
-    return await checkpointAndRecordComputerWorkspace(deps, computerRecord, computer, context);
+    return await withinRunSaveBound(context, (saveContext) =>
+      checkpointAndRecordComputerWorkspace(deps, computerRecord, computer, saveContext, claim),
+    );
   } finally {
-    await deps.prisma.computer.updateMany({
-      where: { id: computerRecord.id, state: "suspending", providerRef: computer.providerRef },
-      data: { state: "running" },
-    });
+    await deps.prisma.computer.updateMany({ where: claim, data: { state: "running" } });
   }
 }
 
@@ -544,6 +605,8 @@ export async function checkpointAndRecordComputerWorkspace(
   computerRecord: { id: string; homeKey: string; scope: string; spaceId: string },
   computer: ComputerRef,
   context: AdapterContext,
+  /** The "suspending" claim the save runs under; the revision is recorded only while it holds. */
+  claim?: { id: string; state: string; providerRef: string },
 ): Promise<string | undefined> {
   const checkpointedAt = new Date();
   const revision = await checkpointComputerWorkspace(
@@ -555,11 +618,11 @@ export async function checkpointAndRecordComputerWorkspace(
     { prisma: deps.prisma, computer: computerRecord },
   );
   if (revision === undefined) return undefined;
-  await deps.prisma.computer.updateMany({
-    where: { id: computerRecord.id },
+  const recorded = await deps.prisma.computer.updateMany({
+    where: claim ?? { id: computerRecord.id },
     data: { homeRevision: revision, homeRevisionAt: checkpointedAt },
   });
-  return revision;
+  return claim && recorded.count !== 1 ? undefined : revision;
 }
 
 /**

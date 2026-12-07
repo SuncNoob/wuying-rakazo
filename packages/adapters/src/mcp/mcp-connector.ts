@@ -33,6 +33,10 @@ import { getLogger } from "@rakazo/logging";
 import { sanitizedError } from "@rakazo/logging/monitoring";
 import { catalogToolPrefix } from "../approvals/approval-effect.js";
 import {
+  ComputerMcpCredentialError,
+  loadComputerMcpToken,
+} from "../computers/computer-mcp-credential.js";
+import {
   combineSignals,
   redactConnectorPayload,
   sanitizeConnectorError,
@@ -92,7 +96,7 @@ type SessionEntry = {
   digest?: string;
   ref?: string;
   recordId?: string;
-  /** For a process holding a renewable access token: when to replace it. */
+  /** For a process or connection holding a renewable access token: when to replace it. */
   accessTokenExpiresAt?: number;
   /** Private directory holding the process's credential files; removed with the session. */
   credentialDir?: string;
@@ -216,6 +220,11 @@ function isRejectedTokenError(error: unknown): boolean {
   return error instanceof McpError && REJECTED_TOKEN_CODES.has(error.code);
 }
 
+/** The server refused the bearer token the request carried, so the request never ran. */
+function isRefusedBearerError(error: unknown): boolean {
+  return error instanceof StreamableHTTPError && error.code === 401;
+}
+
 /** Whether a failed call left its session usable: the connection is still up and the
  * failure came from the server's own JSON-RPC error or the run's cancellation, not from the
  * transport or a token the server stopped accepting. A server silent for the whole tool
@@ -276,6 +285,11 @@ export type McpConnectorOptions = {
   credentialTempRoot?: string;
   /** How long a run waits for one server's tool list; 0 waits for the transport's own timeouts. */
   discoveryTimeoutMs?: number;
+  /** Test seam: the token of the saved cloud computer a server signs in with. */
+  computerMcpToken?: (
+    request: Parameters<typeof loadComputerMcpToken>[2],
+    signal: AbortSignal,
+  ) => ReturnType<typeof loadComputerMcpToken>;
 };
 
 function positiveInteger(value: string | undefined, allowZero = false): number | undefined {
@@ -1019,6 +1033,8 @@ export class McpConnector implements ConnectorProvider {
    * Streamable HTTP servers answer 404 for a session they expired or lost on restart; many
    * (including the SDK's own "Server not initialized") answer 400 naming the session instead.
    * The request never ran there, so it is sent once more on a fresh session instead of failing.
+   * So is one refused with 401 on a server that signs in with a cloud computer: reopening the
+   * session asks for the computer's current token.
    * While `use` runs, the session counts as active so the idle reaper leaves it alone.
    */
   private async withSession<T>(
@@ -1068,7 +1084,10 @@ export class McpConnector implements ConnectorProvider {
         return await use(session);
       } catch (error) {
         context.signal.throwIfAborted();
-        if (retriedSessionLoss || !isMcpSessionGoneError(error)) throw error;
+        const replaceable =
+          isMcpSessionGoneError(error) ||
+          (Boolean(server.credentialComputerId) && isRefusedBearerError(error));
+        if (retriedSessionLoss || !replaceable) throw error;
         retriedSessionLoss = true;
         // Stop reusing the expired session immediately, but let its other requests
         // receive their own responses before closing the shared SDK client.
@@ -1187,6 +1206,29 @@ export class McpConnector implements ConnectorProvider {
       return await promise;
     } finally {
       if (this.connecting.get(sessionKey)?.promise === promise) this.connecting.delete(sessionKey);
+    }
+  }
+
+  /** The current token of the cloud computer `server` signs in with, read on every connect. */
+  private async computerMcpToken(
+    computerId: string,
+    server: McpServer,
+    endpoint: string,
+    context: AdapterContext,
+  ) {
+    const request = { computerId, userId: server.userId, endpoint };
+    try {
+      return await (this.options.computerMcpToken
+        ? this.options.computerMcpToken(request, context.signal)
+        : loadComputerMcpToken(this.prisma, this.secrets, request, context.signal));
+    } catch (error) {
+      context.signal.throwIfAborted();
+      // A computer that is gone or cannot sign in here waits for its owner; the provider
+      // failing to answer is its own outage.
+      throw new McpConnectFailure(
+        error instanceof Error ? error.message : "The cloud computer gave no token",
+        error instanceof ComputerMcpCredentialError ? "reconnect" : "unreachable",
+      );
     }
   }
 
@@ -1385,14 +1427,33 @@ export class McpConnector implements ConnectorProvider {
         const localHttp =
           endpoint.protocol === "http:" && isLocalhostOrLoopbackIp(endpoint.hostname);
         const allowPrivateEndpoint = this.options.allowPrivateEndpoint === true;
+        const fromComputer = server.credentialComputerId
+          ? await this.computerMcpToken(server.credentialComputerId, server, url, context)
+          : undefined;
+        if (fromComputer) {
+          // A gateway that only reaches the computer is not what the bot uses: the computer's
+          // own tools are. Nothing is connected yet, so the session is simply made again.
+          if (fromComputer.tools)
+            session = new McpSession({
+              name: `rakazo-${server.slug}`,
+              elicitation: true,
+              tools: fromComputer.tools,
+            });
+          launchSecrets.push(fromComputer.token);
+          // sessionFor replaces the session a skew before this, so the skew is added back.
+          if (fromComputer.renewAt !== undefined)
+            accessTokenExpiresAtMs = fromComputer.renewAt + TOKEN_REFRESH_SKEW_MS;
+        }
+        // The computer's token is the server's whole sign-in, so no OAuth grant is tried.
         const authProvider =
-          !localHttp && this.oauth
+          !localHttp && this.oauth && !fromComputer
             ? await this.oauth.providerFor(server, context, loaded, onPersisted)
             : undefined;
-        const staticToken = material.secret
-          ? material.secret.startsWith("Bearer ")
-            ? material.secret
-            : `Bearer ${material.secret}`
+        const bearer = fromComputer?.token ?? material.secret;
+        const staticToken = bearer
+          ? bearer.startsWith("Bearer ")
+            ? bearer
+            : `Bearer ${bearer}`
           : undefined;
         const headers = {
           ...(material.headers ?? {}),

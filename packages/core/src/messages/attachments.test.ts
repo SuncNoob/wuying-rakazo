@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   AttachmentValidationError,
   artifactTypeLabel,
+  attachmentComputerPath,
   attachmentExtensionForMimeType,
+  attachmentScreenUploadName,
   attachmentStoredName,
   attachmentsForBot,
   blocksToAgentHistorySegments,
@@ -20,6 +22,14 @@ import {
 } from "./attachments.js";
 
 describe("attachment helpers", () => {
+  it("names a screen-sent attachment after the path its run copies it to", () => {
+    const path = attachmentComputerPath("art1", "application/pdf");
+    expect(attachmentScreenUploadName(path)).toBe("rakazo-attachment-art1.pdf");
+    expect(attachmentScreenUploadName("C:\\home\\attachments\\art1.pdf")).toBe(
+      "rakazo-attachment-art1.pdf",
+    );
+  });
+
   it("keeps the stored feedback receipt in both history formats", () => {
     const receipt = {
       kind: "feedback_receipt",
@@ -68,15 +78,45 @@ describe("attachment helpers", () => {
   ])("normalizes %s without needing an extension", (alias, expected) => {
     expect(inferAttachmentMimeType("clip", alias)).toBe(expected);
   });
-  it("uses M4A's container for an AAC codec report but does not allow raw AAC or FLAC", () => {
+  it("uses M4A's container for an AAC codec report and stores raw AAC or FLAC as generic files", () => {
     expect(inferAttachmentMimeType("clip.m4a", "audio/aac")).toBe("audio/mp4");
     expect(inferAttachmentMimeType("clip.m4a", "audio/x-m4a")).toBe("audio/mp4");
-    expect(inferAttachmentMimeType("clip.aac", "audio/aac")).toBeNull();
-    expect(inferAttachmentMimeType("clip.flac", "audio/flac")).toBeNull();
+    expect(inferAttachmentMimeType("clip.aac", "audio/aac")).toBe("application/octet-stream");
+    expect(inferAttachmentMimeType("clip.flac", "audio/flac")).toBe("application/octet-stream");
     expect(attachmentExtensionForMimeType("audio/flac")).toBe("");
     for (const reportedType of ["__proto__", "constructor", "toString"]) {
-      expect(inferAttachmentMimeType("clip", reportedType)).toBeNull();
+      expect(inferAttachmentMimeType("clip", reportedType)).toBe("application/octet-stream");
     }
+  });
+  it.each([
+    ["report.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+    ["old.DOC", "application/msword"],
+    ["deck.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"],
+    ["logs.tar", "application/x-tar"],
+    ["logs.tgz", "application/gzip"],
+    ["data.7z", "application/x-7z-compressed"],
+    ["clip.mov", "video/quicktime"],
+  ])("recognizes %s by its extension", (name, expected) => {
+    for (const reported of [undefined, "", "application/octet-stream"]) {
+      expect(inferAttachmentMimeType(name, reported)).toBe(expected);
+    }
+  });
+  it("accepts a file of any other format as a generic file that keeps its own extension", () => {
+    for (const [name, reported] of [
+      ["train.py", "text/x-python"],
+      ["model.safetensors", undefined],
+      ["setup.exe", "application/x-msdownload"],
+      ["drawing.svg", "image/svg+xml"],
+      ["Makefile", ""],
+    ] as const) {
+      expect(inferAttachmentMimeType(name, reported)).toBe("application/octet-stream");
+    }
+    expect(() => validateAttachmentMimeType("application/octet-stream")).not.toThrow();
+    expect(attachmentExtensionForMimeType("application/octet-stream")).toBe("");
+    expect(attachmentExtensionForMimeType("application/octet-stream", "train.PY")).toBe(".py");
+    expect(attachmentExtensionForMimeType("application/octet-stream", "Makefile")).toBe("");
+    // A known type keeps its own extension whatever the name says.
+    expect(attachmentExtensionForMimeType("application/pdf", "scan.final")).toBe(".pdf");
   });
   it.each([
     ["mov", "video/quicktime"],
@@ -107,13 +147,11 @@ describe("attachment helpers", () => {
     expect(decodeAttachmentBase64(larger, 12 * limit).byteLength).toBe(11 * limit);
     expect(() => decodeAttachmentBase64(larger)).toThrow("10 MiB limit");
   });
-  it("accepts zip archives and rejects unsupported mime types and empty payloads", () => {
+  it("accepts zip archives and rejects types it never stores and empty payloads", () => {
     expect(() => validateAttachmentMimeType("application/zip")).not.toThrow();
+    expect(() => validateAttachmentMimeType("audio/flac")).toThrow(AttachmentValidationError);
     expect(() => validateAttachmentMimeType("application/vnd.rar")).not.toThrow();
     expect(() => validateAttachmentMimeType("application/x-7z-compressed")).not.toThrow();
-    expect(() => validateAttachmentMimeType("application/octet-stream")).toThrow(
-      AttachmentValidationError,
-    );
     expect(() => decodeAttachmentBase64("")).toThrow(AttachmentValidationError);
     expect(() => decodeAttachmentBase64("aGVsbG8=trailing-junk")).toThrow(
       AttachmentValidationError,
@@ -189,15 +227,17 @@ describe("attachment helpers", () => {
   });
 
   // A Word document written by a bot was refused as an unsupported attachment type.
-  it("accepts Word and PowerPoint files, but not macro-enabled or legacy Office formats", () => {
+  it("accepts Word and PowerPoint files, and stores macro-enabled ones as generic files", () => {
     const docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
     const pptx = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
     expect(inferAttachmentMimeType("Brief.DOCX", "")).toBe(docx);
     expect(inferAttachmentMimeType("deck.pptx", "application/octet-stream")).toBe(pptx);
     expect(attachmentExtensionForMimeType(docx)).toBe(".docx");
     expect(attachmentExtensionForMimeType(pptx)).toBe(".pptx");
-    for (const name of ["macro.docm", "macro.pptm", "old.doc", "old.ppt"])
-      expect(inferAttachmentMimeType(name, "")).toBeNull();
+    expect(inferAttachmentMimeType("old.doc", "")).toBe("application/msword");
+    expect(inferAttachmentMimeType("old.ppt", "")).toBe("application/vnd.ms-powerpoint");
+    for (const name of ["macro.docm", "macro.pptm"])
+      expect(inferAttachmentMimeType(name, "")).toBe("application/octet-stream");
   });
 
   it("accepts EPUB books by type or by extension", () => {

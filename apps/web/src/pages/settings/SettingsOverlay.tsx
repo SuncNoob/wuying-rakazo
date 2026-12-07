@@ -75,6 +75,7 @@ export function SettingsOverlay({
   labsAvailable,
   onLabsChange,
   billingEnabled = false,
+  organizationHidden = false,
   sandboxProvider,
   onSandboxProviderChange,
   canConfigureComputers = false,
@@ -111,6 +112,8 @@ export function SettingsOverlay({
   labsAvailable: readonly LabFeature[];
   onLabsChange: (labs: LabFeature[], client: RpcClient) => Promise<void>;
   billingEnabled?: boolean;
+  /** The operator hides organizations on this deployment. */
+  organizationHidden?: boolean;
   sandboxProvider?: string | null;
   onSandboxProviderChange?: (sandboxProvider: string) => void;
   /** Admins choose where new computers run. */
@@ -162,6 +165,7 @@ export function SettingsOverlay({
   const section =
     (requestedSection === "computer" && !showComputer) ||
     (requestedSection === "billing" && !billingEnabled) ||
+    (requestedSection === "organization" && organizationHidden) ||
     (requestedSection === "messaging" && !messagingEnabled) ||
     (requestedSection === "wallet" && !paymentWalletProvider) ||
     (requestedSection === "updates" && !showUpdates) ||
@@ -193,6 +197,7 @@ export function SettingsOverlay({
     wallet: Boolean(paymentWalletProvider),
     computer: showComputer,
     billing: billingEnabled,
+    organization: !organizationHidden,
     updates: showUpdates,
     labs: labsAvailable.length > 0,
   });

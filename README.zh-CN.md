@@ -2,6 +2,11 @@
 
 [English](./README.md) | [简体中文](./README.zh-CN.md) | [日本語](./README.ja.md)
 
+> **无影版。** 本仓库是 [Rakazo](https://github.com/elie222/rakazo) 加上对[阿里云无影云电脑](./docs/wuying-computers.zh-CN.md)
+> （Windows 和 Linux）的支持：Bot 把云电脑当作自己的电脑。[rakazo.com.cn](https://rakazo.com.cn) 运行的就是这份代码。
+> 第一次用，先看 [rakazo.com.cn 快速上手](./docs/zh-CN/rakazo-com-cn.md)和[用 Token 连接模型](./docs/zh-CN/model-tokens.md)；
+> 全部中文文档见[文档目录](./docs/zh-CN/README.md)。
+
 [![GitHub stars](https://img.shields.io/github/stars/elie222/rakazo?labelColor=black&style=for-the-badge&color=2563EB)](https://github.com/elie222/rakazo/stargazers)
 [![加入 Discord 社区](https://img.shields.io/badge/Discord-Join%20the%20community-5865F2?labelColor=black&style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/RWwKa2Sn7h)
 [![在 App Store 下载 iPhone 版](https://img.shields.io/badge/App%20Store-Download%20for%20iPhone-black?labelColor=black&style=for-the-badge&logo=apple&logoColor=white)](https://apps.apple.com/app/rakazo/id6801531099)

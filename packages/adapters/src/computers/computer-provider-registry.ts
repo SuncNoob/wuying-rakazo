@@ -5,8 +5,10 @@ import {
   isInternalHostname,
   isNonPublicAddress,
 } from "@rakazo/contracts";
+import { hiddenComputerProviderIds } from "../server/deployment-trim.js";
 import type {
   ComputerProviderDefinition,
+  ComputerSettingsField,
   SandboxProviderOptions,
   SettingsComputerProvider,
 } from "./computer-provider-descriptor.js";
@@ -30,9 +32,11 @@ export function computerProviderDescriptors(
   perAccount = false,
   signIn: (id: string) => boolean = () => false,
 ): ComputerProviderDescriptor[] {
+  const hidden = hiddenComputerProviderIds();
   return computerProviderRegistry
     .filter((entry) => !perAccount || entry.capabilities.perAccount)
-    .map(({ id, displayName, fields, capabilities }) => ({
+    .filter((entry) => !hidden.has(entry.id))
+    .map(({ id, displayName, fields, capabilities, mcpGateway }) => ({
       id,
       displayName,
       fields,
@@ -40,6 +44,7 @@ export function computerProviderDescriptors(
         ...capabilities,
         signIn: perAccount && capabilities.perAccount && signIn(id),
       },
+      ...(mcpGateway ? { mcpEndpoint: mcpGateway.endpoint } : {}),
     }));
 }
 
@@ -48,18 +53,28 @@ function settingsProvider(
   id: string,
   { env = {}, settings }: ComputerProviderDefinition,
 ): SettingsComputerProvider {
-  const { displayName, perAccount = false, fields, signIn, validate, verifyConnection } = settings!;
+  const {
+    displayName,
+    perAccount = false,
+    fields,
+    signIn,
+    validate,
+    verifyConnection,
+    mcpGateway,
+  } = settings!;
   const options = new Map(fields.map((field) => [field.key, field.option]));
-  const publicFields: ComputerProviderField[] = fields.map(({ option, ...field }) => ({
+  const publicField = ({ option, retired, ...field }: ComputerSettingsField) => ({
     ...field,
     required: env[option]?.required ?? false,
     ...(field.kind === "url" ? { validation: "public-https" as const } : {}),
-  }));
+  });
+  // A stored connection is read with every field it could have been saved with.
+  const storedFields: ComputerProviderField[] = fields.map(publicField);
   return {
     id,
     displayName,
     capabilities: { perAccount, signIn: false },
-    fields: publicFields,
+    fields: fields.filter((field) => !field.retired).map(publicField),
     ...(signIn ? { signIn } : {}),
     signedInOptions(accessToken) {
       // Cleared rather than left out, so the deployment's own keys never reach these computers.
@@ -76,7 +91,7 @@ function settingsProvider(
       // Only the options these fields set: a blank one falls back to the provider's default,
       // and options Settings has no field for keep their environment values.
       const verified: Record<string, unknown> = {};
-      for (const field of publicFields) {
+      for (const field of storedFields) {
         const value = values[field.key]?.trim() ?? "";
         if (field.required && !value) throw new Error(`${field.label} is required`);
         if (value.length > 4096) throw new Error(`${field.label} is too long`);
@@ -94,6 +109,7 @@ function settingsProvider(
       return verified as SandboxProviderOptions;
     },
     ...(verifyConnection ? { verifyConnection } : {}),
+    ...(mcpGateway ? { mcpGateway } : {}),
   };
 }
 

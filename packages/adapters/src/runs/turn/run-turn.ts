@@ -8,6 +8,7 @@ import { snapshotReply } from "../assembly/reply-snapshot.js";
 import type { RunContext } from "../assembly/run-context.js";
 import { saveTurnCheckpoint } from "../assembly/run-context.js";
 import { publishMessage } from "../assembly/run-messages.js";
+import { couldBecomeNoResponse } from "../assembly/silent-reply.js";
 import { requeueComputerRun, requeueInterruptedRun } from "../lifecycle/run-lifecycle.js";
 import { subagentMarksUnread } from "../lifecycle/run-notifications.js";
 import {
@@ -104,9 +105,10 @@ export async function consumeRunEvents(
 
       // Check complete assistant turns so split sentinel chunks are recognized
       // without treating a partial identifier (NO_RESPONSE_POLICY) as silence.
-      if (event.type === "tool" || event.type === "takeover") {
+      if (event.type === "tool" || event.type === "takeover" || event.type === "turn") {
         recordExplicitNoResponse(reply, reply.assistantTurnText);
         reply.assistantTurnText = "";
+        reply.heldLiveText = "";
       }
       if (event.type === "text") {
         await streamText(ctx, event);
@@ -250,20 +252,25 @@ async function streamText(ctx: RunContext, event: RuntimeEvent<"text">) {
   reply.assistantTurnText += event.text;
   if (event.text) reply.narrationStatusShowing = false;
   reply.textSinceLastStep += event.text;
+  let live = event.text;
   if (reply.assistantTurnBreakPending && event.text) {
     reply.assistantTurnBreakPending = false;
     const separator = assistantTurnSeparator(reply.assembled, event.text);
     if (separator) {
       reply.assembled += separator;
       reply.currentTextSegment += separator;
-      reply.pendingProgress += reply.redactor.push(separator);
+      live = separator + live;
     }
   }
   reply.assembled += event.text;
   reply.currentTextSegment += event.text;
   ctx.state.toolCallStreak = { key: undefined, count: 0 };
   tryFlushPendingTools(reply);
-  reply.pendingProgress += reply.redactor.push(event.text);
+  // A turn that stays quiet is only the sentinel, which completion drops; never show it live.
+  reply.heldLiveText += live;
+  if (couldBecomeNoResponse(reply.assistantTurnText)) return;
+  reply.pendingProgress += reply.redactor.push(reply.heldLiveText);
+  reply.heldLiveText = "";
   const now = Date.now();
   if (!ctx.scripted && reply.pendingProgress && now - reply.lastProgressAt >= 250) {
     await flushProgress(ctx);

@@ -11,7 +11,7 @@ import {
   redactSecrets,
   withoutLastToolStepNotes,
 } from "@rakazo/core";
-import { getLogger } from "@rakazo/logging";
+import { bestEffort, getLogger } from "@rakazo/logging";
 import { resolveBotWorkspacePath } from "../../computers/screens/computer-support.js";
 import {
   answeredSteeringMessageIds,
@@ -124,8 +124,12 @@ export async function completeRun(ctx: RunContext) {
 
   await applyScriptedTurns(ctx);
 
-  await ctx.computer.checkpoint.flush();
-  ctx.state.terminalCheckpointComplete = true;
+  // A computer that keeps its own disk is saved after the reply instead of holding it up.
+  const saveAfterReply = await ctx.computer.checkpoint.canFollowReply();
+  if (!saveAfterReply) {
+    await ctx.computer.checkpoint.flush();
+    ctx.state.terminalCheckpointComplete = true;
+  }
 
   const { blocks, text, groupSilentEnd } = await finalReply(ctx);
   if (!(await renewRunLease(deps, runId, ctx.workerId, ctx.fence))) return;
@@ -206,6 +210,10 @@ export async function completeRun(ctx: RunContext) {
   }
   await enqueueConversationRetention(ctx, answeredMessageIds);
   await enqueueHistoryCompaction(ctx);
+  // Last, and never fatal: the run is already finalized, so a failure here must not reach the
+  // failure path, where a second finalize would match no rows.
+  if (saveAfterReply)
+    await bestEffort("save the computer after the reply", ctx.computer.checkpoint.flush());
 }
 
 /** A scripted runtime's turns carry the files and memory it writes. */
@@ -305,7 +313,9 @@ async function finalReply(ctx: RunContext) {
     (await groupSilenceStillAllowed(ctx));
   const silentReply = groupSilentEnd
     ? { assembled: "", blocks: [] }
-    : ctx.allowSilentEmptyRun || ctx.groupReplyOptional
+    : // A run that already posted a message may also end on the sentinel alone, for example
+      // when it has nothing to add about commands that finished after its last reply.
+      ctx.allowSilentEmptyRun || ctx.groupReplyOptional || reply.publishedMidTurnUserMessage
       ? stripNoResponseReply(reply.assembled, reply.messageSegments)
       : (ctx.source.peerMessage?.intent === "request" ||
             ctx.source.peerMessage?.intent === "question") &&

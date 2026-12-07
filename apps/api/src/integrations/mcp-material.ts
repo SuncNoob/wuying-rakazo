@@ -48,7 +48,13 @@ export type McpMaterialUpdate =
 export function buildMcpUpdateMaterial(
   existing: McpSecretMaterial,
   config: McpServerConfigInput,
-  options: { clearOAuth?: boolean; endpointChanged?: boolean; commandChanged?: boolean } = {},
+  options: {
+    clearOAuth?: boolean;
+    endpointChanged?: boolean;
+    commandChanged?: boolean;
+    /** The server signs in with a cloud computer's token, so no typed token is kept or stored. */
+    dropSecret?: boolean;
+  } = {},
 ): McpMaterialUpdate {
   const input = "oauthClient" in config ? config.oauthClient : undefined;
   // On a move, a client typed again starts afresh and binds at the new endpoint's authorization
@@ -72,6 +78,7 @@ export function buildMcpUpdateMaterial(
     else delete material.oauthClient;
   }
   const { files: storedFiles, args: storedArgs, ...rest } = material;
+  if (options.dropSecret) delete rest.secret;
   if (options.endpointChanged) {
     delete rest.secret;
     // A transport switch moves the endpoint too; the old transport's credentials do not apply.
@@ -96,7 +103,8 @@ export function buildMcpUpdateMaterial(
       },
     };
   }
-  const secret = "secret" in config && config.secret ? config.secret : undefined;
+  const secret =
+    !options.dropSecret && "secret" in config && config.secret ? config.secret : undefined;
   // Clients never read stored values back, so a blank one keeps what is stored under its
   // name, unless that would send it to a different endpoint.
   const keepBlank = (next: Record<string, string>, stored: Record<string, string> = {}) =>

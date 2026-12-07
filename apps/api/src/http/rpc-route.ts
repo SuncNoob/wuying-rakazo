@@ -6,6 +6,7 @@ import type { Hono } from "hono";
 import type { requestSessions } from "../auth/request-session.js";
 import { isTrustedOrigin } from "../auth/trusted-origins.js";
 import type { AppEnv } from "../env.js";
+import type { createOnlineLimit } from "../online-limit.js";
 import type { createRouter } from "../router.js";
 import {
   DATABASE_RETRY_AFTER_SECONDS,
@@ -15,13 +16,17 @@ import {
 import { clientBuildMiddleware, readDeployedWebBuild } from "./client-build.js";
 import { rpcBodyLimit } from "./request-body-limit.js";
 
+type OnlineLimit = ReturnType<typeof createOnlineLimit>;
+
 /** `/rpc/*`: every procedure, with the signed-in member it acts as. */
 export function mountRpcRoute(
   app: Hono,
   router: ReturnType<typeof createRouter>,
   requestSession: ReturnType<typeof requestSessions>["requestSession"],
-  env: Pick<AppEnv, "minimumClientBuilds" | "maxUploadSizeBytes"> &
+  env: Pick<AppEnv, "minimumClientBuilds" | "maxUploadSizeBytes" | "adminEmails"> &
     Parameters<typeof isTrustedOrigin>[1],
+  /** Caps the people using the deployment at once; absent where there is no cap. */
+  onlineLimit?: OnlineLimit,
 ) {
   const rpc = new RPCHandler(router, {
     clientInterceptors: [onError((error, { path, signal }) => handleRpcError(error, path, signal))],
@@ -45,11 +50,17 @@ export function mountRpcRoute(
     if (actor) {
       enrichLogContext({ "user.id": actor.userId, "space.id": actor.spaceId });
     }
+    // Admins always get in, so a full deployment can still be managed.
+    const full =
+      session && onlineLimit && !env.adminEmails.includes(session.email.toLowerCase())
+        ? !(await onlineLimit.admit({ id: session.sessionId, userId: session.actor.userId }))
+        : false;
     const { matched, response } = await rpc.handle(c.req.raw, {
       prefix: "/rpc",
       context: {
         actor,
         sessionId: session?.sessionId,
+        full,
         browserSessionCookie: c.req.header("authorization") ? undefined : c.req.header("cookie"),
         nativeSessionId:
           c.req.header("origin") === "rakazo://" &&

@@ -1024,6 +1024,10 @@ msgid "Access key secret"
 msgstr "סוד מפתח הגישה"
 
 #: apps/web/src/pages/integrations/McpServerForm.tsx
+msgid "Access token"
+msgstr "טוקן גישה"
+
+#: apps/web/src/pages/integrations/McpServerForm.tsx
 msgid "Access token (optional)"
 msgstr "טוקן גישה (אופציונלי)"
 
@@ -6379,14 +6383,6 @@ msgstr "מסך מלא"
 msgid "Gateway ID"
 msgstr "Gateway ID"
 
-#: apps/web/src/components/computers/ComputerProviderSettings.tsx
-msgid "Gateway token"
-msgstr "Gateway token"
-
-#: apps/web/src/components/computers/ComputerProviderSettings.tsx
-msgid "Gateway URL"
-msgstr "Gateway URL"
-
 #: apps/mobile/app/(settings)/_layout.tsx
 #: apps/mobile/app/(settings)/account.tsx
 #: apps/web/src/pages/settings/settings-nav.ts
@@ -6530,6 +6526,10 @@ msgstr "משוב רטט"
 #: apps/mobile/app/(settings)/general.tsx
 msgid "Hardware keyboard"
 msgstr "מקלדת חומרה"
+
+#: apps/web/src/pages/onboarding/model-step.tsx
+msgid "Have a token or API key from a gateway? Choose the first option."
+msgstr "יש לך טוקן או מפתח API משער כלשהו? בחר באפשרות הראשונה."
 
 #: apps/mobile/app/(settings)/mcp-server.tsx
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
@@ -7958,6 +7958,10 @@ msgstr "מודל: {model}, {detail}"
 msgid "Models"
 msgstr "מודלים"
 
+#: apps/web/src/pages/onboarding/model-step.tsx
+msgid "Models are listed once the address and key are in. If none appear, type the exact model name."
+msgstr "המודלים מוצגים לאחר הזנת הכתובת והמפתח. אם לא מופיע אף מודל, הקלד את שם המודל המדויק."
+
 #: apps/web/src/components/billing/CreditChoice.tsx
 msgid "Models at provider cost"
 msgstr "מודלים במחיר הספק"
@@ -9005,6 +9009,10 @@ msgstr "עבודה פתוחה"
 #: apps/web/src/pages/onboarding/use-onboarding-model.ts
 msgid "OpenAI API"
 msgstr "OpenAI API"
+
+#: apps/web/src/pages/onboarding/use-onboarding-model.ts
+msgid "OpenAI-compatible (any token gateway)"
+msgstr "תואם OpenAI (כל שער טוקנים)"
 
 #: apps/mobile/components/models/compatible-endpoint-form.tsx
 #: apps/web/src/pages/model-settings/compatible-model-fields.tsx
@@ -11502,6 +11510,10 @@ msgstr "התחברות ל-Rakazo"
 msgid "Sign in to your account, then link this provider in settings"
 msgstr "יש להתחבר לחשבון שלך ואז לקשר את הספק הזה בהגדרות"
 
+#: apps/web/src/pages/integrations/McpServerForm.tsx
+msgid "Sign in with"
+msgstr "התחברות באמצעות"
+
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "Sign in with demo account"
 msgstr "כניסה עם חשבון הדגמה"
@@ -12283,6 +12295,10 @@ msgstr "בהפעלה הבאה שלו, המחשב יקבל את הקבצים מה
 msgid "The computer gets these files when it next starts. Its current files stay restorable."
 msgstr "בהפעלה הבאה שלו, המחשב יקבל את הקבצים האלה. הקבצים הנוכחיים שלו יישארו זמינים לשחזור."
 
+#: apps/web/src/pages/onboarding/model-step.tsx
+msgid "The gateway’s API address, usually ending in /v1."
+msgstr "כתובת ה-API של השער, בדרך כלל מסתיימת ב-/v1."
+
 #: packages/i18n/src/bot-removal.ts
 msgid "The group {names} will be deleted too, including its messages, files, and pages."
 msgstr "גם הקבוצה {names} תימחק, כולל ההודעות, הקבצים והדפים שלה."
@@ -12382,6 +12398,10 @@ msgstr "הקישור המשותף יפסיק לעבוד"
 #: packages/i18n/src/run-error.ts
 msgid "The sign-in token expired or was revoked. Connect that model provider again."
 msgstr "אסימון ההתחברות פג או בוטל. יש לחבר מחדש את ספק המודל הזה."
+
+#: apps/web/src/pages/onboarding/model-step.tsx
+msgid "The token or API key the gateway gave you. Leave it empty only if the server needs none."
+msgstr "הטוקן או מפתח ה-API שקיבלת מהשער. להשאיר ריק רק אם השרת לא דורש מפתח."
 
 #: apps/mobile/app/meeting-transcript.tsx
 #: apps/web/src/pages/shell/meetings/meeting-transcript.tsx
@@ -14144,3 +14164,189 @@ msgstr "ללא שמירת נתונים"
 #: apps/web/src/components/vault/VaultItemEditor.tsx
 msgid "ZIP or postal code"
 msgstr "מיקוד"
+
+#: apps/web/src/components/messages/ToolActivityDisclosure.tsx
+msgid "{failedCount, plural, one {# failed} other {# failed}}"
+msgstr "{failedCount, plural, one {# נכשל} other {# נכשלו}}"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "**Flange built and measured**\n"
+"\n"
+"- Bounding box 120 × 120 × 12 mm\n"
+"- Volume 115,672 mm³, 0.01% off the target\n"
+"- Closed mesh, 7 through holes, 0 non-manifold edges\n"
+"\n"
+"Files: flange.blend, flange.stl, render.png"
+msgstr "**האוגן נבנה ונמדד**\n"
+"\n"
+"- תיבה תוחמת 120 × 120 × 12 מ״מ\n"
+"- נפח 115,672 מ״מ³, סטייה של 0.01% מהיעד\n"
+"- רשת סגורה, 7 חורים עוברים, 0 קצוות שאינם מניפולד\n"
+"\n"
+"קבצים: flange.blend, flange.stl, render.png"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "**Survey ready: 18 papers, all checked**\n"
+"\n"
+"- Every title and year was read from the paper's own page, not from memory\n"
+"- 4 method families, an 11-row comparison table, 5 open questions\n"
+"- 2 claims marked as not verified\n"
+"\n"
+"Files: report.md, sources.json"
+msgstr "**הסקירה מוכנה: 18 מאמרים, כולם נבדקו**\n"
+"\n"
+"- כל כותרת ושנה נקראו מהעמוד של המאמר עצמו, לא מהזיכרון\n"
+"- 4 משפחות של שיטות, טבלת השוואה של 11 שורות, 5 שאלות פתוחות\n"
+"- 2 טענות סומנו כלא מאומתות\n"
+"\n"
+"קבצים: report.md, sources.json"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "**Video ready: 42 seconds, 3 shots**\n"
+"\n"
+"- 9 generated clips with the same fox in each, described once in a character sheet\n"
+"- Narration in two voices, music under it, subtitles burned in\n"
+"- 1280 × 720 MP4, 14 MB\n"
+"\n"
+"Files: moon-lake.mp4, shots.json"
+msgstr "**הסרטון מוכן: 42 שניות, 3 שוטים**\n"
+"\n"
+"- 9 קטעים שנוצרו, עם אותו שועל בכל אחד, שתואר פעם אחת בדף דמות\n"
+"- קריינות בשני קולות, מוזיקה ברקע, כתוביות צרובות\n"
+"- MP4 ‏1280 × 720, ‏14 MB\n"
+"\n"
+"קבצים: moon-lake.mp4, shots.json"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "3D modeler"
+msgstr "מעצב תלת־ממד"
+
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+msgid "Add cloud computer"
+msgstr "הוספת מחשב ענן"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Alibaba Cloud or RAM AccessKey ID"
+msgstr "מזהה AccessKey של Alibaba Cloud או RAM"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Alibaba Cloud or RAM AccessKey secret"
+msgstr "סוד AccessKey של Alibaba Cloud או RAM"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "An AccessKey that can start, stop and sign in to the cloud computer, and issue the token bots reach it with. Better than your main account's: a RAM user's, created in the RAM console (ram.console.aliyun.com) and allowed only ecd:DescribeDesktops, ecd:StartDesktops, ecd:StopDesktops, ecd:GetAuthCode, ecd:GetLatestThirdAppAccessToken and ecd:CreateThirdAppAccessToken."
+msgstr "AccessKey שיכול להפעיל ולעצור את מחשב הענן, להתחבר למסך שלו ולהנפיק את האסימון שדרכו הבוטים ניגשים אליו. עדיף על זה של החשבון הראשי: של משתמש RAM שנוצר במסוף RAM (ram.console.aliyun.com) ומורשה רק ל-ecd:DescribeDesktops,‏ ecd:StartDesktops,‏ ecd:StopDesktops,‏ ecd:GetAuthCode,‏ ecd:GetLatestThirdAppAccessToken ו-ecd:CreateThirdAppAccessToken."
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "Builds parts in Blender by script and measures them before delivery"
+msgstr "בונה חלקים ב-Blender באמצעות סקריפט ומודד אותם לפני המסירה"
+
+#: apps/mobile/app/bot-settings.tsx
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+#: apps/web/src/pages/shell/computers/cloud-computer-picker.tsx
+msgid "Cloud computer"
+msgstr "מחשב ענן"
+
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+msgid "Computer name"
+msgstr "שם המחשב"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Convenience account ID"
+msgstr "מזהה חשבון נוחות"
+
+#: apps/web/src/pages/shell/computers/cloud-computer-picker.tsx
+msgid "Could not change the computer"
+msgstr "לא ניתן היה להחליף את המחשב"
+
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+msgid "Could not delete the cloud computer"
+msgstr "לא ניתן היה למחוק את מחשב הענן"
+
+#: apps/mobile/app/bot-settings.tsx
+#: apps/web/src/pages/shell/computers/cloud-computer-picker.tsx
+msgid "Default ({defaultName})"
+msgstr "ברירת מחדל ({defaultName})"
+
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+msgid "Its bots go back to the default computer."
+msgstr "הבוטים שלו יחזרו למחשב ברירת המחדל."
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "Literature surveys and data analysis you can check"
+msgstr "סקירות ספרות וניתוחי נתונים שאפשר לבדוק"
+
+#: apps/web/src/pages/shell/computers/use-computer-controls.tsx
+msgid "Open here"
+msgstr "פתיחה כאן"
+
+#: apps/web/src/pages/shell/computers/computer-idle-sleep.tsx
+msgid "Power off when idle"
+msgstr "כיבוי בזמן חוסר פעילות"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "Research assistant"
+msgstr "עוזר מחקר"
+
+#: apps/mobile/app/bot-settings.tsx
+#: apps/web/src/pages/shell/computers/cloud-computer-picker.tsx
+msgid "Runs on"
+msgstr "פועל על"
+
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+msgid "Share with everyone"
+msgstr "שיתוף עם כולם"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "Short AI videos with voice-over, music and subtitles"
+msgstr "סרטוני AI קצרים עם קריינות, מוזיקה וכתוביות"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Shown once, when the AccessKey is created. It is saved encrypted and never shown here again."
+msgstr "מוצג פעם אחת בלבד, כשה-AccessKey נוצר. נשמר מוצפן ולא יוצג כאן שוב."
+
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+msgid "Shown when you choose where a bot runs. Use a name you will recognize, such as Office Windows."
+msgstr "מוצג כשבוחרים איפה בוט ירוץ. בחרו שם שתזהו, למשל ״Windows במשרד״."
+
+#: apps/web/src/lib/computers/computer-screen.ts
+msgid "The cloud computer refused the sign-in. Check its user in Settings."
+msgstr ""
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "The cloud computer's ID, starting with ecd-. It is in the cloud computer list of the Wuying console (ecd.console.aliyun.com)."
+msgstr "המזהה של מחשב הענן, שמתחיל ב-ecd-. הוא מופיע ברשימת מחשבי הענן במסוף Wuying‏ (ecd.console.aliyun.com)."
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "The convenience account the cloud computer is assigned to: the user name you sign in to the Wuying client with. The console shows it on the cloud computer. The live screen signs in as this account."
+msgstr "חשבון הנוחות שאליו מוקצה מחשב הענן: שם המשתמש שבו נכנסים ללקוח Wuying. המסוף מציג אותו במחשב הענן. המסך החי מתחבר עם החשבון הזה."
+
+#: apps/web/src/lib/computers/computer-screen.ts
+#: apps/web/src/pages/shell/computers/use-computer-controls.tsx
+msgid "The screen is open in another window"
+msgstr "המסך פתוח בחלון אחר"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "Video maker"
+msgstr "יוצר סרטונים"
+
+#: apps/web/src/pages/auth/Paywall.tsx
+msgid "Web and desktop apps"
+msgstr "אפליקציות לאינטרנט ולמחשב"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Where the cloud computer is, such as cn-hangzhou or cn-shanghai; the console shows it. Leave it empty for cn-hangzhou."
+msgstr "האזור שבו נמצא מחשב הענן, למשל cn-hangzhou או cn-shanghai; המסוף מציג אותו. השאירו ריק עבור cn-hangzhou."
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Wuying instance ID"
+msgstr "מזהה מופע Wuying"

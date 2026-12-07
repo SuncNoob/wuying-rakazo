@@ -48,6 +48,7 @@ describe("computer screen url", () => {
     connectScreen: () => Promise<unknown>,
     updateMany = vi.fn().mockResolvedValue({ count: 1 }),
     input: { preview?: boolean } = {},
+    computer: typeof computerRow = computerRow,
   ) => {
     const enqueue = vi.fn().mockResolvedValue(undefined);
     const endRun = vi.fn().mockResolvedValue(1);
@@ -57,7 +58,7 @@ describe("computer screen url", () => {
           id: "bot-1",
           screenGeneration: 2,
           thread: { id: "thread-1" },
-          computer: computerRow,
+          computer,
         }),
       },
       computer: { updateMany, findUnique: vi.fn().mockResolvedValue(null) },
@@ -117,6 +118,42 @@ describe("computer screen url", () => {
         controlLeaseId: null,
       },
       target: { hostname: "screen.example", interactive: false },
+    });
+  });
+
+  it("keeps answering with the screen while a workspace save holds the computer", async () => {
+    const screen = async () => ({ url: "desktop://screen/computer-1" });
+    const saving = await callScreenUrl(
+      screen,
+      undefined,
+      {},
+      { ...computerRow, state: "suspending" },
+    );
+    await expect(saving.response.json()).resolves.toEqual({
+      json: { url: "desktop://screen/computer-1?view_only=true" },
+    });
+    const asleep = await callScreenUrl(
+      screen,
+      undefined,
+      {},
+      { ...computerRow, state: "suspended" },
+    );
+    await expect(asleep.response.json()).resolves.toEqual({ json: { url: null } });
+  });
+
+  it("says whether someone is connected, naming one session for either view", async () => {
+    const { response } = await callScreenUrl(async () => ({
+      url: "embedded-screen://desktop?code=once",
+      singleUseSignIn: { screen: "desktop-1", inUse: true },
+    }));
+    await expect(response.json()).resolves.toEqual({
+      json: {
+        url: "embedded-screen://desktop?code=once&view_only=true",
+        singleUseSignIn: {
+          screen: "desktop-1:view",
+          session: { id: "desktop-1", connected: true },
+        },
+      },
     });
   });
 

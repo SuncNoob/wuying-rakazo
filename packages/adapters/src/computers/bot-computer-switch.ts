@@ -32,12 +32,18 @@ export async function switchBotComputer(
   actor: Actor,
   botId: string,
   mode: ComputerMode,
+  /** The cloud computer to run on, already checked; null for the default, omitted to keep it. */
+  cloudComputerId?: string | null,
 ): Promise<{ bot: Bot; switched: boolean }> {
   const bot = await deps.repos.getBot(actor, botId);
   if (!bot.computer) throw new IsolationError();
   const currentMode = bot.computer.scope === "dedicated" ? "dedicated" : "team";
-  if (currentMode === mode) {
-    return { bot: await deps.repos.setBotComputer(actor, bot.id, mode), switched: false };
+  const currentCloud = bot.cloudComputerId ?? null;
+  // A Private Computer is one bot's own machine, never a shared cloud computer.
+  const cloud =
+    mode === "team" ? (cloudComputerId === undefined ? currentCloud : cloudComputerId) : null;
+  if (currentMode === mode && cloud === currentCloud) {
+    return { bot: await deps.repos.setBotComputer(actor, bot.id, mode, cloud), switched: false };
   }
   const claimed = await deps.prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM computers WHERE id = ${bot.computerId} FOR UPDATE`;
@@ -81,7 +87,7 @@ export async function switchBotComputer(
       await recordComputerRunEnd(deps.prisma, bot.computer, "stopped");
       await endTeachingWithLease(deps, actor.spaceId, bot.computer.controlLeaseId);
     }
-    return { bot: await deps.repos.setBotComputer(actor, bot.id, mode), switched: true };
+    return { bot: await deps.repos.setBotComputer(actor, bot.id, mode, cloud), switched: true };
   } catch (error) {
     // Removing the bot mid-switch also deletes its dedicated computer.
     if (isRecordNotFound(error)) throw new ClientError("NOT_FOUND", "Not Found");

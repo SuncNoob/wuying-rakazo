@@ -52,6 +52,7 @@ export function mcpServerDto(
     files: unknown;
     headers: unknown;
     secretId: string | null;
+    credentialComputerId?: string | null;
     installId?: string | null;
     allSpaces?: boolean;
     availableIn?: Array<{ spaceId: string }>;
@@ -91,6 +92,7 @@ export function mcpServerDto(
     installId: row.installId ?? null,
     // A lone OAuth generation marker keeps a secret row without holding a credential.
     hasSecret: row.secretId !== null && oauth.credential,
+    credentialComputerId: row.credentialComputerId ?? null,
     // A successful remote probe with a saved bearer token needs no OAuth grant.
     oauthStatus:
       oauth.status === "reconnect" &&
@@ -242,7 +244,8 @@ export function mcpCredentialRecords(
 
 export function createMcpServers(deps: RouterDeps, mcpOAuth: McpOAuthBroker) {
   const mcpAwaitsOAuth = async (server: McpServerRow, actor: Actor, oauth: McpOAuthSummary) => {
-    if (oauth.status === "connected") return false;
+    // A cloud computer's token is the server's whole sign-in.
+    if (oauth.status === "connected" || server.credentialComputerId) return false;
     const secret = server.secretId
       ? await deps.prisma.secret.findFirst({
           where: { id: server.secretId, ...serverSecretIn(actor) },
@@ -324,7 +327,13 @@ export function createMcpServers(deps: RouterDeps, mcpOAuth: McpOAuthBroker) {
     stored: Awaited<ReturnType<typeof prepareMcpServer>>,
     // What the user adds reaches all their spaces and agents; an import stays with its agent.
     // An organization's server reaches every member's agents in each of its Spaces.
-    options: { everywhere?: boolean; allBots?: boolean; organizationId?: string } = {},
+    // `credentialComputerId` is one the caller checked the member may sign this server in with.
+    options: {
+      everywhere?: boolean;
+      allBots?: boolean;
+      organizationId?: string;
+      credentialComputerId?: string;
+    } = {},
   ) => {
     const { organizationId } = options;
     // An import keeps the agent's own copy; what a member adds by hand uses the organization's.
@@ -377,6 +386,7 @@ export function createMcpServers(deps: RouterDeps, mcpOAuth: McpOAuthBroker) {
           ? Object.fromEntries(Object.keys(input.headers).map((key) => [key, true]))
           : {}) as Prisma.InputJsonValue,
         secretId: stored?.id,
+        credentialComputerId: options.credentialComputerId,
         enabled: input.enabled,
         verbatimResults: input.verbatimResults,
       },

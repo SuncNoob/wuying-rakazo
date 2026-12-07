@@ -5,6 +5,7 @@ import type {
   UnreferencedMachineRecords,
 } from "@rakazo/adapter-kit";
 import type { ComputerProviderDescriptor, ComputerProviderField } from "@rakazo/contracts";
+import type { McpToolsBehindServer } from "../mcp/mcp-transport.js";
 import type { KubernetesSandboxOptions } from "../providers/computer/kubernetes/kubernetes-sandbox.js";
 
 export interface SandboxProviderOptions {
@@ -103,6 +104,11 @@ export type EnvBindings = {
 export interface ComputerSettingsField extends Omit<ComputerProviderField, "required"> {
   /** The option this field sets; it is required exactly when that option's binding is. */
   option: SandboxSettingOption;
+  /**
+   * No longer offered in Settings. A connection saved while it was keeps its value until it is
+   * saved again, and the environment still sets the option.
+   */
+  retired?: true;
 }
 
 /**
@@ -120,6 +126,32 @@ export interface ComputerSignInDefinition {
   credential: SandboxSettingOption;
 }
 
+/** A bearer token for a provider's MCP gateway. */
+export interface ComputerMcpToken {
+  token: string;
+  /** When to ask again, while this token still works. */
+  renewAt?: number;
+}
+
+/**
+ * The provider's own MCP gateway, for a provider that can issue a saved connection's bearer
+ * token for it. A connected MCP server at `endpoint` can then sign in with a saved computer
+ * instead of a typed token.
+ */
+export interface ComputerMcpGateway {
+  endpoint: string;
+  /**
+   * The connection's current token, asked for each time a session opens and never stored. Its
+   * errors are shown to the person, so they carry no credential.
+   */
+  token(values: Record<string, string>, signal: AbortSignal): Promise<ComputerMcpToken>;
+  /**
+   * For a gateway that serves only tools for reaching the computer: the computer's own tools,
+   * which a connected server then offers in place of the gateway's.
+   */
+  tools?(values: Record<string, string>): McpToolsBehindServer;
+}
+
 /** One computer provider: everything the factory, environment, Settings and tests read about it. */
 export interface ComputerProviderDefinition {
   capabilities: SandboxKindCapabilities;
@@ -134,6 +166,7 @@ export interface ComputerProviderDefinition {
     /** Checks beyond each field's own. */
     validate?(values: Record<string, string>): void;
     verifyConnection?(values: Record<string, string>, signal: AbortSignal): Promise<void>;
+    mcpGateway?: ComputerMcpGateway;
   };
   /** Whether the environment leaves the provider unable to run beyond a missing required option. */
   unavailable?(source: NodeJS.ProcessEnv): boolean;
@@ -147,6 +180,7 @@ export interface SettingsComputerProvider extends ComputerProviderDescriptor {
   /** Options for an account's signed-in connection: every setting cleared, the token instead. */
   signedInOptions(accessToken: () => Promise<string>): SandboxProviderOptions;
   verifyConnection?(values: Record<string, string>, signal: AbortSignal): Promise<void>;
+  mcpGateway?: ComputerMcpGateway;
 }
 
 export function envBindings({ env = {} }: ComputerProviderDefinition) {

@@ -144,7 +144,6 @@ it("opens integrations and keeps the existing account actions and links", async 
     "Skills",
     "Artifacts",
     "Board",
-    "Get the mobile app",
     "Docs",
     "Log out",
   ]);
@@ -157,15 +156,6 @@ it("omits Board when unavailable", async () => {
   expect(document.querySelector('[data-slot="popover-content"]')?.textContent).not.toContain(
     "Board",
   );
-});
-
-it("offers Google Play on Android", async () => {
-  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Android");
-  await render();
-  const mobile = [...document.querySelectorAll("a")].find(
-    (link) => link.textContent === "Get the mobile app",
-  )!;
-  expect(mobile.href).toBe("https://play.google.com/store/apps/details?id=com.rakazo.app");
 });
 
 it("falls back when app artwork fails and accepts replacement artwork", async () => {
@@ -321,4 +311,37 @@ it("lists organizations in a submenu with the active one checked, then New organ
   expect(onSwitch).toHaveBeenCalledWith(work);
   await act(async () => items[2]!.click());
   expect(onCreate).toHaveBeenCalled();
+});
+
+it("leaves the documentation link out where the operator hides it", async () => {
+  const menu = (docsHidden: boolean) =>
+    act(async () =>
+      root.render(
+        <DesktopUpdatesProvider>
+          <SidebarFooter
+            name="Demo User"
+            initials="DU"
+            email="account@rakazo.test"
+            open
+            onOpenChange={() => {}}
+            onIntegrations={() => {}}
+            onSkills={() => {}}
+            onArtifacts={() => {}}
+            onSettings={() => {}}
+            onLogOut={() => {}}
+            signingOut={false}
+            logOutError={null}
+            docsHidden={docsHidden}
+          />
+        </DesktopUpdatesProvider>,
+      ),
+    );
+  const docs = () =>
+    [...document.querySelectorAll('[data-slot="popover-content"] a')].filter(
+      (link) => link.textContent === "Docs",
+    );
+  await menu(false);
+  expect(docs()).toHaveLength(1);
+  await menu(true);
+  expect(docs()).toHaveLength(0);
 });

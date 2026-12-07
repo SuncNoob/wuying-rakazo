@@ -1,10 +1,14 @@
 import type {
   AdapterContext,
+  ConnectorTool,
   GeneratedMedia,
+  MediaGenerationInput,
   MediaGenerationProvider,
+  MediaImageInput,
   MediaVideoJob,
+  MediaVideoModel,
 } from "@rakazo/adapter-kit";
-import { MediaGenerationError } from "@rakazo/adapter-kit";
+import { MEDIA_IMAGE_ASPECTS, MediaGenerationError } from "@rakazo/adapter-kit";
 import type { MessageBlock } from "@rakazo/contracts";
 import { messageBlockForArtifact } from "@rakazo/core";
 import type { ExternalEffect, Prisma, PrismaClient } from "@rakazo/db";
@@ -29,6 +33,200 @@ const savedJob = z.object({
   jobId: z.string().optional(),
   artifactId: z.string().optional(),
 });
+const imagePath = z.string().trim().min(1).max(300);
+const videoInput = mediaPromptSchema.extend({
+  model: z.string().min(1).max(128).optional(),
+  seconds: z.number().int().positive().optional(),
+  reference_images: z.array(imagePath).max(10).optional(),
+  first_frame: imagePath.optional(),
+  last_frame: imagePath.optional(),
+});
+const imageInput = mediaPromptSchema.extend({
+  reference_images: z.array(imagePath).max(9).optional(),
+  path: imagePath.optional(),
+  aspect: z.enum(MEDIA_IMAGE_ASPECTS).optional(),
+});
+/** Images are cheap next to video, and a character or scene library takes several. */
+const IMAGES_PER_RUN = 6;
+const VIDEOS_PER_RUN = 2;
+
+/** Where each image input comes from on the bot's computer, in the order the tool sends them. */
+export type MediaImagePath = { role: MediaImageInput["role"]; path: string };
+
+/** The computer files a media tool call asks to send, or why the call cannot take them. */
+export function mediaImagePaths(
+  name: "generate_image" | "generate_video",
+  provider: MediaGenerationProvider,
+  args: Record<string, unknown>,
+): { paths: MediaImagePath[] } | { error: string } {
+  if (name === "generate_image") {
+    const parsed = imageInput.safeParse(args);
+    if (!parsed.success)
+      return {
+        error: `Give a prompt, at most 9 reference image paths, and an aspect of ${MEDIA_IMAGE_ASPECTS.join(", ")}.`,
+      };
+    const references = parsed.data.reference_images ?? [];
+    const allowed = provider.imageReferences ?? 0;
+    if (references.length > allowed)
+      return {
+        error: allowed
+          ? `This image model takes at most ${allowed} reference images.`
+          : "This image model takes no reference images.",
+      };
+    return { paths: references.map((path) => ({ role: "reference", path })) };
+  }
+  const parsed = videoInput.safeParse(args);
+  if (!parsed.success) return { error: "Give a prompt, and at most 10 reference image paths." };
+  const { reference_images: references = [], first_frame, last_frame } = parsed.data;
+  const offered = provider.videoModels ?? [];
+  const model = parsed.data.model
+    ? offered.find((entry) => entry.id === parsed.data.model)
+    : offered[0];
+  if (!references.length && !first_frame && !last_frame) return { paths: [] };
+  if (!model) return { error: "This deployment's video model takes no images." };
+  if ((first_frame || last_frame) && references.length)
+    return { error: "Use reference_images, or first_frame with an optional last_frame, not both." };
+  if (last_frame && !first_frame) return { error: "A last_frame needs a first_frame." };
+  if ((first_frame && !model.frames) || references.length > (model.references ?? 0))
+    return {
+      error: `${model.id} ${
+        model.references || model.frames
+          ? `takes up to ${model.references ?? 0} reference images${model.frames ? " or a first and last frame" : ""}`
+          : "takes no images"
+      }.`,
+    };
+  return {
+    paths: [
+      ...(first_frame ? [{ role: "first_frame" as const, path: first_frame }] : []),
+      ...(last_frame ? [{ role: "last_frame" as const, path: last_frame }] : []),
+      ...references.map((path) => ({ role: "reference" as const, path })),
+    ],
+  };
+}
+
+/** "2–30 seconds", "5 or 10 seconds" or "5 seconds". */
+export function describeVideoSeconds(seconds: readonly number[]): string {
+  const first = seconds[0];
+  const last = seconds.at(-1);
+  if (first === undefined || last === undefined) return "no length";
+  if (seconds.length === 1) return `${first} seconds`;
+  if (seconds.length === 2) return `${first} or ${last} seconds`;
+  return last - first + 1 === seconds.length
+    ? `${first}–${last} seconds`
+    : `${seconds.join(", ")} seconds`;
+}
+
+/** The video request to submit, with the model and length resolved, or why it cannot run. */
+function videoRequest(
+  provider: MediaGenerationProvider,
+  args: Record<string, unknown>,
+): { input: MediaGenerationInput } | { error: string } {
+  const parsed = videoInput.safeParse(args);
+  if (!parsed.success)
+    return {
+      error:
+        "A prompt of 1–4000 characters is required; seconds is a whole number; images are paths.",
+    };
+  const { prompt, model, seconds } = parsed.data;
+  const offered = provider.videoModels ?? [];
+  const fallback = offered[0];
+  if (!fallback)
+    return model === undefined && seconds === undefined
+      ? { input: { prompt } }
+      : { error: "This deployment has one video model of a fixed length. Send only a prompt." };
+  const chosen = model === undefined ? fallback : offered.find((entry) => entry.id === model);
+  if (!chosen)
+    return {
+      error: `Unknown video model. Choose one of: ${offered.map((entry) => entry.id).join(", ")}.`,
+    };
+  const length = seconds ?? (chosen.seconds.includes(5) ? 5 : chosen.seconds[0]);
+  if (length === undefined || !chosen.seconds.includes(length))
+    return { error: `${chosen.id} makes clips of ${describeVideoSeconds(chosen.seconds)}.` };
+  return { input: { prompt, model: chosen.id, seconds: length } };
+}
+
+/** generate_video as this deployment offers it: the models a bot may choose and their lengths. */
+export function videoToolForModels(
+  tool: ConnectorTool,
+  models: readonly MediaVideoModel[] | undefined,
+): ConnectorTool {
+  if (tool.name !== "generate_video" || !models?.length) return tool;
+  const lengths = models.flatMap((entry) => entry.seconds);
+  const withImages = models.filter((entry) => entry.references || entry.frames);
+  const mostReferences = Math.max(0, ...models.map((entry) => entry.references ?? 0));
+  return {
+    ...tool,
+    description: `${tool.description} Models, the default first: ${models
+      .map((entry) => `${entry.id} (${describeVideoSeconds(entry.seconds)})`)
+      .join(
+        "; ",
+      )}. Pass model and seconds to choose; without seconds a clip is 5 seconds where the model allows it. A longer clip costs more.${
+      withImages.length
+        ? ` ${withImages.map((entry) => entry.id).join(", ")} also take images from your working folder: reference_images keep a character or place (the prompt calls them 图1, 图2, … in order), or first_frame with an optional last_frame fixes how the clip starts and ends. Not both.`
+        : ""
+    }`,
+    inputSchema: {
+      ...tool.inputSchema,
+      properties: {
+        ...(tool.inputSchema.properties as Record<string, unknown>),
+        model: { type: "string", enum: models.map((entry) => entry.id) },
+        seconds: {
+          type: "integer",
+          minimum: Math.min(...lengths),
+          maximum: Math.max(...lengths),
+        },
+        ...(withImages.length
+          ? {
+              ...(mostReferences
+                ? {
+                    reference_images: {
+                      type: "array",
+                      items: { type: "string" },
+                      maxItems: mostReferences,
+                      description: "PNG, JPEG or WebP paths in your working folder.",
+                    },
+                  }
+                : {}),
+              ...(withImages.some((entry) => entry.frames)
+                ? {
+                    first_frame: {
+                      type: "string",
+                      description: "Image path; the clip starts on it.",
+                    },
+                    last_frame: { type: "string", description: "Image path; the clip ends on it." },
+                  }
+                : {}),
+            }
+          : {}),
+      },
+    },
+  };
+}
+
+/** generate_image as this deployment offers it: with references where the image model takes them. */
+export function imageToolForReferences(
+  tool: ConnectorTool,
+  references: number | undefined,
+): ConnectorTool {
+  if (tool.name !== "generate_image" || !references) return tool;
+  return {
+    ...tool,
+    description: `${tool.description} Pass up to ${references} reference_images from your working folder to keep a character or place; the prompt calls them 图1, 图2, … in order.`,
+    inputSchema: {
+      ...tool.inputSchema,
+      properties: {
+        ...(tool.inputSchema.properties as Record<string, unknown>),
+        reference_images: {
+          type: "array",
+          items: { type: "string" },
+          maxItems: references,
+          description: "PNG, JPEG or WebP paths in your working folder.",
+        },
+      },
+    },
+  };
+}
+
 const savedCharge = z.object({
   charge: z.object({ organizationId: z.string(), micros: z.number().int().positive() }).optional(),
 });
@@ -71,8 +269,14 @@ export async function generateMediaFromTool(options: {
     },
   ) => Promise<{ artifactId: string; block: MessageBlock }>;
   publish: (block: MessageBlock, jobId: string, artifactId: string) => Promise<unknown>;
+  /** Largest file the deployment accepts. */
+  maxBytes?: number;
   /** Commits with a video's provider failure, so whatever follows it cannot be lost. */
   onSettled?: (tx: Prisma.TransactionClient, status: "failed") => Promise<void>;
+  /** The images the call sends, read from the bot's computer, and where each came from. */
+  images?: { inputs: readonly MediaImageInput[]; paths: readonly MediaImagePath[] };
+  /** Saves a finished image where the call asked as well; returns the path it saved. */
+  saveImage?: (output: GeneratedMedia) => Promise<string | undefined>;
   /** Prices a new submission, or refuses it; without one nothing is charged. */
   price?: (kind: "image" | "video") => Promise<{ charge: MediaCharge | null } | { error: string }>;
 }) {
@@ -87,9 +291,23 @@ export async function generateMediaFromTool(options: {
         typeof args.jobId !== "string" ||
         !args.jobId ||
         args.jobId.length > 200 ||
-        args.prompt !== undefined)
+        args.prompt !== undefined ||
+        args.model !== undefined ||
+        args.seconds !== undefined ||
+        args.reference_images !== undefined ||
+        args.first_frame !== undefined ||
+        args.last_frame !== undefined)
     ) {
       return { error: "Use a prompt to submit or jobId alone to poll a video." };
+    }
+    let submission: MediaGenerationInput | undefined;
+    if (video && args.jobId === undefined) {
+      const request = videoRequest(provider, args);
+      if ("error" in request) return { error: request.error };
+      submission = {
+        ...request.input,
+        ...(options.images?.inputs.length ? { images: options.images.inputs } : {}),
+      };
     }
     let reservation: ExternalEffect | null = null;
     let polling = false;
@@ -150,18 +368,23 @@ export async function generateMediaFromTool(options: {
           : { charge: null };
         if ("error" in priced) return { error: priced.error };
         // A unique slot makes the per-run cap durable even across concurrent calls/restarts.
-        for (let slot = 0; slot < 2; slot++) {
+        const slots = video ? VIDEOS_PER_RUN : IMAGES_PER_RUN;
+        for (let slot = 0; slot < slots; slot++) {
           try {
             reservation = await prisma.externalEffect.create({
               data: {
                 spaceId: run.spaceId,
                 runId: run.id,
                 kind: MEDIA_JOB_KIND,
-                idempotencyKey: `media:${run.id}:${slot}`,
+                idempotencyKey: `${video ? "media" : "media-image"}:${run.id}:${slot}`,
                 status: "media_submitting",
                 request: {
                   tool: options.name,
                   prompt: input.data.prompt,
+                  ...(submission?.model ? { model: submission.model } : {}),
+                  ...(submission?.seconds ? { seconds: submission.seconds } : {}),
+                  ...(options.images?.paths.length ? { images: [...options.images.paths] } : {}),
+                  ...(!video && typeof args.aspect === "string" ? { aspect: args.aspect } : {}),
                   executionId: options.executionId,
                   ...(priced.charge ? { charge: priced.charge } : {}),
                   mediaSource: options.source,
@@ -178,7 +401,11 @@ export async function generateMediaFromTool(options: {
           }
         }
         if (!reservation)
-          return { error: "Media generation limit reached (two submissions per run)." };
+          return {
+            error: video
+              ? `Video limit reached (${VIDEOS_PER_RUN} submissions per run).`
+              : `Image limit reached (${IMAGES_PER_RUN} per run).`,
+          };
       }
     }
     const saved = savedJob.parse(reservation.result);
@@ -212,15 +439,23 @@ export async function generateMediaFromTool(options: {
             };
       polling = true;
     }
+    const aspect = video ? undefined : imageInput.safeParse(args).data?.aspect;
     let output: MediaVideoJob | { status: "completed"; output: GeneratedMedia };
     try {
       output = video
         ? saved.jobId
           ? await provider.pollVideo(saved.jobId, context)
-          : await provider.generateVideo(mediaPromptSchema.parse(args), context)
+          : await provider.generateVideo(submission ?? mediaPromptSchema.parse(args), context)
         : {
             status: "completed" as const,
-            output: await provider.generateImage(mediaPromptSchema.parse(args), context),
+            output: await provider.generateImage(
+              {
+                ...mediaPromptSchema.parse(args),
+                ...(aspect ? { aspect } : {}),
+                ...(options.images?.inputs.length ? { images: options.images.inputs } : {}),
+              },
+              context,
+            ),
           };
     } catch (error) {
       // Release only this check's claim; a finished or failed job stays settled.
@@ -266,7 +501,7 @@ export async function generateMediaFromTool(options: {
     };
     let attached: { artifactId: string; block: MessageBlock };
     try {
-      validateGeneratedMedia(output.output, video ? "video" : "image");
+      validateGeneratedMedia(output.output, video ? "video" : "image", options.maxBytes);
       context.signal.throwIfAborted();
       attached = await options.attach(
         output.output,
@@ -313,7 +548,13 @@ export async function generateMediaFromTool(options: {
       throw error;
     }
     await options.publish(attached.block, reservation.id, attached.artifactId);
-    return { status: "completed", artifactId: attached.artifactId };
+    const savedPath =
+      !video && options.saveImage ? await options.saveImage(output.output) : undefined;
+    return {
+      status: "completed",
+      artifactId: attached.artifactId,
+      ...(savedPath ? { path: savedPath } : {}),
+    };
   } catch (error) {
     context.signal.throwIfAborted();
     return {

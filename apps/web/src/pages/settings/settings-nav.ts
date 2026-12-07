@@ -33,6 +33,7 @@ export function useSettingsNavItems(available: {
   wallet: boolean;
   computer: boolean;
   billing: boolean;
+  organization: boolean;
   updates: boolean;
   labs: boolean;
 }): SettingsNavItem[] {
@@ -98,7 +99,9 @@ export function useSettingsNavItems(available: {
       icon: Layers,
       description: t`Spaces keep work apart. Bots, chats, memory and computers never cross between them.`,
     },
-    { id: "organization", label: t`Organization`, icon: Building2 },
+    ...(available.organization
+      ? [{ id: "organization" as const, label: t`Organization`, icon: Building2 }]
+      : []),
     ...(available.updates
       ? [{ id: "updates" as const, label: t`Updates`, icon: CloudDownload }]
       : []),

@@ -5,6 +5,7 @@ import {
   createScreenRefocus,
   embeddableScreenUrl,
   isProxiedScreenUrl,
+  LEFT_SCREEN_SESSION_GRACE_MS,
   loadComputerScreen,
   probeScreen,
   probeScreenStatus,
@@ -12,6 +13,7 @@ import {
   screenFrameMessage,
   screenFrameStarted,
   screenIframeSandbox,
+  screenInUseElsewhere,
 } from "./computer-screen";
 
 describe("computer screen requests", () => {
@@ -106,6 +108,24 @@ describe("computer screen requests", () => {
   });
 });
 
+describe("a screen someone is connected to", () => {
+  const connected = { id: "desktop-1", connected: true };
+
+  it("is in use elsewhere unless this page just closed that session", () => {
+    expect(screenInUseElsewhere(connected, null)).toBe(true);
+    expect(screenInUseElsewhere(connected, { id: "desktop-2", at: 1_000 }, 1_000)).toBe(true);
+    // The provider may report the page's own closed session for a moment.
+    const left = { id: "desktop-1", at: 1_000 };
+    expect(screenInUseElsewhere(connected, left, 1_000 + LEFT_SCREEN_SESSION_GRACE_MS)).toBe(false);
+    expect(screenInUseElsewhere(connected, left, 1_001 + LEFT_SCREEN_SESSION_GRACE_MS)).toBe(true);
+  });
+
+  it("is free when nobody is connected or the provider cannot tell", () => {
+    expect(screenInUseElsewhere({ id: "desktop-1", connected: false }, null)).toBe(false);
+    expect(screenInUseElsewhere(undefined, null)).toBe(false);
+  });
+});
+
 describe("embedded frame isolation", () => {
   it("sandboxes the vendor page without same-origin access and uses frame state probing", () => {
     vi.stubGlobal("window", { location: { href: "https://app.example/chat" } });
@@ -137,6 +157,15 @@ describe("embeddableScreenUrl", () => {
       ),
     ).toBe(
       "http://localhost:5173/computer-screen/screen.html#desktop_id=ecd-1&auth_code=once&view_only=true",
+    );
+  });
+
+  it("tells the Wuying page the app's language", () => {
+    vi.stubGlobal("window", { location: { href: "http://localhost:5173/chat" } });
+    vi.stubGlobal("document", { documentElement: { lang: "zh-CN" } });
+    const url = embeddableScreenUrl("wuying://desktop?desktop_id=ecd-1&auth_code=once");
+    expect(url).toBe(
+      "http://localhost:5173/computer-screen/screen.html#desktop_id=ecd-1&auth_code=once&lang=zh-CN",
     );
   });
 
@@ -287,6 +316,10 @@ describe("screen frame reports", () => {
       "fallback",
     );
     expect(screenFrameError({ rakazoScreen: "failed" }, "fallback")).toBe("fallback");
+    // A reason the app knows reads in its own words, whatever else the frame sends.
+    expect(
+      screenFrameError({ rakazoScreen: "failed", detail: "sign-in-refused" }, "fallback"),
+    ).toBe("The cloud computer refused the sign-in. Check its user in Settings.");
     expect(screenFrameError({ rakazoScreen: "disconnected" }, "fallback")).toBe(
       "The screen connection closed.",
     );

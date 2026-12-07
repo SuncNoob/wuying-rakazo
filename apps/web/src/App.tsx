@@ -80,6 +80,9 @@ const PasswordResetPage = lazyComponent(() =>
 const OnboardingPage = lazyComponent(() =>
   import("./pages/onboarding/Onboarding").then((module) => module.OnboardingPage),
 );
+const WelcomePage = lazyComponent(() =>
+  import("./pages/Welcome").then((module) => module.WelcomePage),
+);
 const NotFoundPage = lazyComponent(() =>
   import("./pages/NotFound").then((module) => module.NotFoundPage),
 );
@@ -236,15 +239,8 @@ function SessionApp() {
         <div className="h-full" data-rakazo-app-state="ready">
           <Suspense fallback={<PageLoading />}>
             <Routes>
-              <Route
-                path="/"
-                element={
-                  <Navigate
-                    to={user ? "/app" : hasSignedInBefore() ? "/sign-in" : "/sign-up"}
-                    replace
-                  />
-                }
-              />
+              {/* Test server only: signed-out visitors land on this deployment's home page. */}
+              <Route path="/" element={user ? <Navigate to="/app" replace /> : <WelcomePage />} />
               {["/sign-in", "/sign-in/email"].map((path) => (
                 <Route
                   key={path}

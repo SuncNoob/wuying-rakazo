@@ -113,6 +113,20 @@ export function McpServersOverlay({
   const botsQuery = useQuery(botsOptions);
   const assignmentsOptions = queries.mcp.assignments.all.queryOptions();
   const assignmentsQuery = useQuery(assignmentsOptions);
+  // Only an account with a cloud computer whose provider has an MCP gateway is offered one.
+  const cloudComputers = useQuery(queries.computerProvider.cloud.list.queryOptions()).data;
+  const credentialComputers = useMemo(
+    () =>
+      (cloudComputers?.computers ?? []).flatMap((computer) => {
+        const endpoint = cloudComputers?.providers.find(
+          (provider) => provider.id === computer.provider,
+        )?.mcpEndpoint;
+        return computer.editable && endpoint
+          ? [{ id: computer.id, name: computer.name, endpoint }]
+          : [];
+      }),
+    [cloudComputers],
+  );
   const mcpBrowser = desktopBridge()?.mcpBrowser;
   const servers = serversQuery.data ?? [];
   const spaceCount = useOwnSpaces().length;
@@ -531,6 +545,7 @@ export function McpServersOverlay({
               bots={bots}
               assignmentsReady={assignmentsReady}
               organizationName={organizationName}
+              credentialComputers={credentialComputers}
               oauthClientIdInput={oauthClientIdInput}
               onBack={resetForm}
               onSave={() => void saveServer()}

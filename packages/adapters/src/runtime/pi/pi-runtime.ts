@@ -31,7 +31,10 @@ import {
   terminatingReplyText,
   uncertainEffectResult,
 } from "../../approvals/approval-effect.js";
-import { deliverFinishedShells } from "../../computers/sandbox/shell-command-stream.js";
+import {
+  deliverFinishedShells,
+  withLateShellsNote,
+} from "../../computers/sandbox/shell-command-stream.js";
 import { withAutomatedLabels } from "../../messaging/automated-messages.js";
 import { withCloudflareAuth } from "../../models/endpoints/cloudflare-ai-gateway.js";
 import {
@@ -685,8 +688,10 @@ export class PiAgentRuntime implements AgentRuntime {
           finishTurn: async (turn, turnSignal) => {
             let finishedShells: string | undefined;
             await deliverFinishedShells(
-              (text) => {
-                finishedShells = text;
+              // A command that finishes after the reply carries a note, so the model stays quiet
+              // unless the output changes what it told the user.
+              (text, afterReply) => {
+                finishedShells = afterReply ? withLateShellsNote(text) : text;
               },
               host.pendingShells,
               turn,

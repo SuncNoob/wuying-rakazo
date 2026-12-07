@@ -73,6 +73,7 @@ import { deleteAgentSecret, listAgentSecrets, putAgentSecret } from "../bots/age
 import { loadBotForRemoval } from "../bots/bot-removal.js";
 import { createBotFromTemplate, listBotTemplates } from "../bots/bot-templates.js";
 import { botIntroPrompt } from "../bots/hidden-turns.prompt.js";
+import { resolveCloudComputerChoice } from "../computers/computer-provider-config.js";
 import {
   botEmailAddress,
   botEmailAddresses,
@@ -531,11 +532,19 @@ export function botsRoutes(ctx: RouterContext) {
         return repos.getBotView(context.actor, input.botId);
       }),
       setComputer: authed.bots.setComputer.handler(async ({ context, input }) => {
+        // A newly chosen cloud computer is checked here; the switch keeps or clears it otherwise.
+        let cloud = input.cloudComputerId;
+        if (input.mode === "team" && cloud) {
+          const current = await repos.getBot(context.actor, input.botId);
+          if (cloud !== (current.cloudComputerId ?? null))
+            cloud = await resolveCloudComputerChoice(deps, context.actor, current.userId, cloud);
+        }
         const { bot, switched } = await switchBotComputer(
           { ...deps, repos },
           context.actor,
           input.botId,
           input.mode,
+          cloud,
         );
         if (switched)
           deps.analytics?.capture(context.actor.userId, {

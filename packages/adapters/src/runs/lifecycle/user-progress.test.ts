@@ -15,7 +15,8 @@ import {
   finalBlocksAfterMidTurnProgress,
   isProgressMessageTruncated,
   isUserProgressClientNonce,
-  MID_TURN_PROGRESS_MAX_PER_RUN,
+  MID_TURN_PROGRESS_FIRST_FEW,
+  MID_TURN_PROGRESS_LATER_GAP_MS,
   MID_TURN_PROGRESS_MIN_TURN_AGE_MS,
   messageUserMaxLength,
   midTurnProgressBudgetAllows,
@@ -113,13 +114,21 @@ describe("midTurnProgressBudgetAllows", () => {
   it("allows a few beats once a turn is long", () => {
     const age = MID_TURN_PROGRESS_MIN_TURN_AGE_MS;
     expect(midTurnProgressBudgetAllows(0, age)).toBe(true);
-    expect(midTurnProgressBudgetAllows(MID_TURN_PROGRESS_MAX_PER_RUN - 1, age)).toBe(true);
+    expect(midTurnProgressBudgetAllows(MID_TURN_PROGRESS_FIRST_FEW - 1, age)).toBe(true);
   });
 
-  it("stops posting once the per-run cap is reached", () => {
+  it("holds the next one back for a while once the first few are posted", () => {
     const age = MID_TURN_PROGRESS_MIN_TURN_AGE_MS * 10;
-    expect(midTurnProgressBudgetAllows(MID_TURN_PROGRESS_MAX_PER_RUN, age)).toBe(false);
-    expect(midTurnProgressBudgetAllows(MID_TURN_PROGRESS_MAX_PER_RUN + 1, age)).toBe(false);
+    const soon = MID_TURN_PROGRESS_LATER_GAP_MS - 1;
+    expect(midTurnProgressBudgetAllows(MID_TURN_PROGRESS_FIRST_FEW, age, soon)).toBe(false);
+    expect(midTurnProgressBudgetAllows(MID_TURN_PROGRESS_FIRST_FEW + 9, age, soon)).toBe(false);
+  });
+
+  it("lets work that goes on post one more each time the gap has passed", () => {
+    const age = MID_TURN_PROGRESS_MIN_TURN_AGE_MS * 60;
+    const gap = MID_TURN_PROGRESS_LATER_GAP_MS;
+    expect(midTurnProgressBudgetAllows(MID_TURN_PROGRESS_FIRST_FEW, age, gap)).toBe(true);
+    expect(midTurnProgressBudgetAllows(MID_TURN_PROGRESS_FIRST_FEW + 9, age, gap)).toBe(true);
   });
 });
 

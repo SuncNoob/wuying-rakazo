@@ -125,6 +125,27 @@ class StderrTail {
   }
 }
 
+/** A call to one of the connected server's own tools. */
+export type McpServerToolCall = (
+  name: string,
+  args: Record<string, unknown>,
+  signal?: AbortSignal,
+) => Promise<CallToolResult>;
+
+/**
+ * Tools a session offers in place of its server's own, and lists and runs through them: a
+ * gateway's tools stand in front of the tools of the computer behind it.
+ */
+export interface McpToolsBehindServer {
+  list(server: McpServerToolCall, signal?: AbortSignal): Promise<ListToolsResult["tools"]>;
+  call(
+    server: McpServerToolCall,
+    name: string,
+    args: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<CallToolResult>;
+}
+
 export interface McpClientOptions {
   name?: string;
   version?: string;
@@ -132,6 +153,8 @@ export interface McpClientOptions {
   /** Tell the server it may ask the person questions mid-call (form elicitation); a call
    * passes who to ask. */
   elicitation?: boolean;
+  /** Offered and run in place of the server's own tools. */
+  tools?: McpToolsBehindServer;
 }
 
 const DEFAULT_HEADERS = ["accept", "content-type", "authorization", "user-agent"];
@@ -536,11 +559,20 @@ export class McpSession {
     if (cached && this.open && !options?.refresh && Date.now() < cached.freshUntil)
       return { ...cached.result, cached: true };
     const version = this.toolListVersion;
-    const { tools, ttlMs } = await listMcpTools(
-      this.client,
-      { signal: options?.signal },
-      this.clientOptions.elicitation === true,
-    );
+    const behind = this.clientOptions.tools;
+    const { tools, ttlMs } = behind
+      ? {
+          tools: await behind.list(
+            (name, args, signal) => this.callServerTool(name, args, { signal }),
+            options?.signal,
+          ),
+          ttlMs: undefined,
+        }
+      : await listMcpTools(
+          this.client,
+          { signal: options?.signal },
+          this.clientOptions.elicitation === true,
+        );
     const result = { tools };
     if (version === this.toolListVersion)
       this.toolList = {
@@ -556,6 +588,22 @@ export class McpSession {
     options?: { signal?: AbortSignal; timeoutMs?: number; asker?: McpCallAsker },
   ): Promise<CallToolResult> {
     this.assertConnected();
+    const behind = this.clientOptions.tools;
+    if (!behind) return this.callServerTool(name, args, options);
+    return behind.call(
+      (tool, sent, signal) =>
+        this.callServerTool(tool, sent, { ...options, signal: signal ?? options?.signal }),
+      name,
+      args,
+      options?.signal,
+    );
+  }
+
+  private async callServerTool(
+    name: string,
+    args: Record<string, unknown>,
+    options?: { signal?: AbortSignal; timeoutMs?: number; asker?: McpCallAsker },
+  ): Promise<CallToolResult> {
     const timeout = options?.timeoutMs ?? MCP_TOOL_TIMEOUT_MS;
     const router = this.clientOptions.elicitation ? this.elicitation : undefined;
     return (await callMcpToolAsking(this.client, router, name, args, {

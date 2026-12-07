@@ -2,6 +2,7 @@ import { writeFile } from "node:fs/promises";
 import type { VoiceProvider } from "@rakazo/adapter-kit";
 import { VoiceCatalogEntrySchema } from "@rakazo/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { AnyVoiceVoiceProvider } from "../providers/voice/anyvoice/anyvoice-voice.js";
 import { CartesiaVoiceProvider } from "../providers/voice/cartesia/cartesia-voice.js";
 import { ElevenLabsVoiceProvider } from "../providers/voice/elevenlabs/elevenlabs-voice.js";
 import { FishAudioVoiceProvider } from "../providers/voice/fish-audio/fish-audio-voice.js";
@@ -190,6 +191,35 @@ const fixtures: Record<VoiceProviderId, VoiceConformanceFixture> = {
         Response.json({ voices: [{ voice_id: "voice-1", name: "Eve" }] }),
       "POST https://api.x.ai/v1/tts": { answer: audio, json: ["text", "voice_id"] },
       "POST https://api.x.ai/v1/stt": { answer: transcript, form: ["file"] },
+    },
+  },
+  anyvoice: {
+    provider: (fetch) =>
+      new AnyVoiceVoiceProvider({
+        fetch,
+        pollIntervalMs: 0,
+        resolveHostname: async () => [{ address: "93.184.216.34", family: 4 }],
+      }),
+    apiKey: TEST_KEY,
+    // No `auth`: the finished audio is fetched from a storage host that is sent no key.
+    routes: {
+      "GET https://openapi.aivoiceapi.cn/api/third/reference/list": {
+        answer: () =>
+          Response.json({
+            code: 0,
+            data: { list: [{ audioId: "voice-1", name: "Lin" }], total: 1 },
+          }),
+        query: ["page", "pageSize"],
+      },
+      "POST https://openapi.aivoiceapi.cn/api/third/tts/create": {
+        answer: () =>
+          Response.json({
+            code: 0,
+            data: { taskId: "task-1", status: 2, voiceUrl: "https://files.example.test/voice.mp3" },
+          }),
+        json: ["content", "audioId"],
+      },
+      "GET https://files.example.test/voice.mp3": audio,
     },
   },
   openrouter: {

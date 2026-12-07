@@ -910,6 +910,110 @@ describe("appendTextSegment", () => {
   });
 });
 
+describe("steps that say what they did", () => {
+  const call = (
+    label: string,
+    said: { detail?: string; error?: string } = {},
+    outcome: "succeeded" | "failed" = said.error ? "failed" : "succeeded",
+  ) => ({ label, outcome, ...said });
+
+  it("gives each different action a row and counts the same action again on one", () => {
+    const segments = ["shell", "shell", "browser_act", "browser_act"].reduce(
+      appendToolCallSegment,
+      [] as MessageBlock[],
+    );
+    expect(
+      withToolStepOutcomes(segments, [
+        call("Shell", { detail: "Running: uname -sr" }),
+        call("Shell", { detail: "Running: pwd" }),
+        call("Browser act", { detail: "Using the page" }),
+        call("Browser act", { detail: "Using the page" }),
+      ]),
+    ).toEqual([
+      {
+        kind: "steps",
+        steps: [
+          { label: "Shell", count: 1, detail: "Running: uname -sr", outcomes: { succeeded: 1 } },
+          { label: "Shell", count: 1, detail: "Running: pwd", outcomes: { succeeded: 1 } },
+          { label: "Browser act", count: 2, detail: "Using the page", outcomes: { succeeded: 2 } },
+        ],
+      },
+    ]);
+  });
+
+  it("keeps a failed call on a row of its own, in the order the calls were made", () => {
+    const segments = ["read_file", "read_file", "read_file"].reduce(
+      appendToolCallSegment,
+      [] as MessageBlock[],
+    );
+    expect(
+      withToolStepOutcomes(segments, [
+        call("Read file"),
+        call("Read file", { error: "not found" }),
+        call("Read file"),
+      ]),
+    ).toEqual([
+      {
+        kind: "steps",
+        steps: [
+          { label: "Read file", count: 1, outcomes: { succeeded: 1 } },
+          { label: "Read file", count: 1, error: "not found", outcomes: { failed: 1 } },
+          { label: "Read file", count: 1, outcomes: { succeeded: 1 } },
+        ],
+      },
+    ]);
+  });
+
+  it("keeps the text written before a step on its first row, wherever a failure lands", () => {
+    let segments = appendToolCallSegment([], "shell");
+    segments = appendToolCallSegment(segments, "shell");
+    segments = noteLastToolStep(segments, "Building.");
+    segments = appendToolCallSegment(segments, "shell");
+    const annotated = withToolStepOutcomes(segments, [
+      call("Shell", { detail: "Running: make" }),
+      call("Shell", { detail: "Running: make test" }),
+      call("Shell", { detail: "Running: make test", error: "exit code 2: no rule" }),
+    ]);
+    expect(annotated).toEqual([
+      {
+        kind: "steps",
+        steps: [
+          { label: "Shell", count: 1, detail: "Running: make", outcomes: { succeeded: 1 } },
+          {
+            label: "Shell",
+            count: 1,
+            note: "Building.",
+            detail: "Running: make test",
+            outcomes: { succeeded: 1 },
+          },
+          {
+            label: "Shell",
+            count: 1,
+            detail: "Running: make test",
+            error: "exit code 2: no rule",
+            outcomes: { failed: 1 },
+          },
+        ],
+      },
+    ]);
+    // Saved rows read back the same way, so a later write of the reply changes nothing.
+    expect(
+      withToolStepOutcomes(annotated, [
+        call("Shell", { detail: "Running: make" }),
+        call("Shell", { detail: "Running: make test" }),
+        call("Shell", { detail: "Running: make test", error: "exit code 2: no rule" }),
+      ]),
+    ).toEqual(annotated);
+  });
+
+  it("leaves the steps alone when the calls do not line up with them", () => {
+    const segments = appendToolCallSegment([], "shell");
+    expect(withToolStepOutcomes(segments, [call("Read file", { error: "not found" })])).toEqual(
+      segments,
+    );
+  });
+});
+
 describe("appendToolCallSegment", () => {
   it("starts a new steps segment when there are none", () => {
     expect(appendToolCallSegment([], "SLACK_FIND_CHANNELS")).toEqual([

@@ -1,4 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import { OPENAI_COMPATIBLE_PROVIDER_ID } from "@rakazo/contracts";
 import { isUnlistedCompatibleModel } from "@rakazo/core";
 import {
   Button,
@@ -12,13 +13,20 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@rakazo/ui-web";
+import type { ReactNode } from "react";
 import { FoundModelPicker } from "../../components/models/FoundModelPicker";
 import { ModelHeadersEditor } from "../../components/models/ModelHeadersEditor";
 import { SubscriptionSignInSteps } from "../../components/models/SubscriptionSignInSteps";
-import { CompatibleKeyField } from "../model-settings/compatible-key-field";
 import type { OnboardingModel } from "./use-onboarding-model";
 
 const CUSTOM_MODEL_OPTION = "__rakazo_custom_model__";
+
+/** One line under a field saying what goes in it. */
+function FieldHint({ children }: { children: ReactNode }) {
+  return (
+    <span className="mt-1.5 block text-body-sm font-normal text-muted-foreground">{children}</span>
+  );
+}
 
 export function ModelStep({ model, fieldId }: { model: OnboardingModel; fieldId: string }) {
   const { t } = useLingui();
@@ -63,7 +71,7 @@ export function ModelStep({ model, fieldId }: { model: OnboardingModel; fieldId:
 
   return (
     <div>
-      <h1 className="text-display font-medium text-foreground">
+      <h1 className="font-display text-display font-medium text-foreground">
         <Trans>Connect a model</Trans>
       </h1>
       <div className="mt-8 block text-body font-medium text-foreground">
@@ -101,6 +109,11 @@ export function ModelStep({ model, fieldId }: { model: OnboardingModel; fieldId:
             </SelectGroup>
           </SelectContent>
         </Select>
+        {!provider && !credits && providerItems[0]?.value === OPENAI_COMPATIBLE_PROVIDER_ID ? (
+          <FieldHint>
+            <Trans>Have a token or API key from a gateway? Choose the first option.</Trans>
+          </FieldHint>
+        ) : null}
       </div>
       {provider ? (
         <>
@@ -148,21 +161,32 @@ export function ModelStep({ model, fieldId }: { model: OnboardingModel; fieldId:
           ) : null}
           {acceptsKey ? (
             isOpenAiCompatible ? (
-              <CompatibleKeyField
-                className="mt-4 block text-body text-muted-foreground"
-                keyRequired={compatibleKeyRequired}
+              // A gateway's token is the one thing its user surely has, so the field is never folded.
+              <label
+                htmlFor={`${fieldId}-compatible-key`}
+                className="mt-4 block text-body font-medium text-foreground"
               >
+                <Trans>API key</Trans>
                 <Input
+                  id={`${fieldId}-compatible-key`}
                   aria-label={t`API key`}
                   value={apiKey}
                   onChange={(e) => updateApiKey(e.target.value)}
                   required={compatibleKeyRequired}
-                  placeholder={compatibleKeyRequired ? undefined : t`Optional`}
+                  placeholder="sk-…"
                   type="password"
                   autoComplete="new-password"
                   className="mt-2"
                 />
-              </CompatibleKeyField>
+                {endpointPreset ? null : (
+                  <FieldHint>
+                    <Trans>
+                      The token or API key the gateway gave you. Leave it empty only if the server
+                      needs none.
+                    </Trans>
+                  </FieldHint>
+                )}
+              </label>
             ) : (
               <label
                 htmlFor={`${fieldId}-api-key`}
@@ -245,10 +269,13 @@ function CompatibleServerUrl({ model, fieldId }: { model: OnboardingModel; field
         value={model.baseUrl}
         onChange={(e) => model.updateBaseUrl(e.target.value)}
         aria-label={t`OpenAI-compatible server URL`}
-        placeholder="http://127.0.0.1:8000/v1"
+        placeholder="https://api.example.com/v1"
         autoComplete="off"
         className="mt-2"
       />
+      <FieldHint>
+        <Trans>The gateway’s API address, usually ending in /v1.</Trans>
+      </FieldHint>
     </label>
   );
 }
@@ -312,6 +339,14 @@ function CompatibleModelSelection({ model }: { model: OnboardingModel }) {
           </Button>
         ) : null}
       </div>
+      {endpointPreset || probeModels.length || probing || probeError ? null : (
+        <FieldHint>
+          <Trans>
+            Models are listed once the address and key are in. If none appear, type the exact model
+            name.
+          </Trans>
+        </FieldHint>
+      )}
       {isUnlistedCompatibleModel(modelId, probeModels) ? (
         <p className="mt-2 text-muted-foreground" role="status">
           <Trans>The server didn’t list this model.</Trans>

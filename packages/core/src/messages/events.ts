@@ -421,6 +421,10 @@ export type ToolStep = Extract<MessageBlock, { kind: "steps" }>["steps"][number]
  * Records how each call ended on the step it shows as. `calls` lists every step a call made, in
  * call order (a connector call can make several). If they stop lining up with the steps, the
  * steps are returned as they were rather than credited to the wrong step.
+ *
+ * A call may also say what it did (`detail`) and why it failed (`error`), which the chat shows
+ * on its row. Calls that did the same thing stay counted on one row; one that did something
+ * else, or failed with a reason, gets a row of its own, in call order.
  */
 export function withToolStepOutcomes(
   segments: readonly MessageBlock[],
@@ -430,6 +434,8 @@ export function withToolStepOutcomes(
     /** The tool the call ran, and what it kept, when the call shows as its own step. */
     tool?: string;
     call?: ToolStepCall;
+    detail?: string;
+    error?: string;
   }[],
 ): MessageBlock[] {
   let next = 0;
@@ -441,27 +447,55 @@ export function withToolStepOutcomes(
     }
     const steps: HistoryToolStep[] = [];
     for (const step of block.steps as HistoryToolStep[]) {
-      const outcomes: NonNullable<ToolStep["outcomes"]> = {};
-      const own = calls.slice(next, next + step.count);
-      next += step.count;
-      if (own.length < step.count || own.some((call) => call.label !== step.label))
+      const all = calls.slice(next, next + step.count);
+      if (all.length < step.count || all.some((call) => call.label !== step.label))
         return [...segments];
-      for (const call of own)
-        if (call.outcome) outcomes[call.outcome] = (outcomes[call.outcome] ?? 0) + 1;
-      const { outcomes: _previous, tool: _tool, calls: _calls, ...rest } = step;
-      // Calls are kept for a step only when every one of them was, all of the same tool.
-      const tool = own[0]?.tool;
-      const kept = own.flatMap((call) => (call.call ? [call.call] : []));
-      const replayable =
-        tool !== undefined &&
-        next <= TOOL_STEP_CALLS_KEPT &&
-        kept.length === step.count &&
-        own.every((call) => call.tool === tool);
-      steps.push({
-        ...rest,
-        ...(replayable ? { tool, calls: kept } : {}),
-        ...(Object.keys(outcomes).length > 0 ? { outcomes } : {}),
-      });
+      const {
+        outcomes: _previous,
+        tool: _tool,
+        calls: _calls,
+        detail: _detail,
+        error: _error,
+        note,
+        ...rest
+      } = step;
+      for (let start = 0; start < all.length; ) {
+        const first = all[start]!;
+        const detail = first.detail?.trim() || undefined;
+        const error = first.error?.trim() || undefined;
+        let end = start + 1;
+        while (
+          !error &&
+          end < all.length &&
+          !all[end]!.error?.trim() &&
+          (all[end]!.detail?.trim() || undefined) === detail
+        )
+          end += 1;
+        const own = all.slice(start, end);
+        next += own.length;
+        const outcomes: NonNullable<ToolStep["outcomes"]> = {};
+        for (const call of own)
+          if (call.outcome) outcomes[call.outcome] = (outcomes[call.outcome] ?? 0) + 1;
+        // Calls are kept for a step only when every one of them was, all of the same tool.
+        const tool = first.tool;
+        const kept = own.flatMap((call) => (call.call ? [call.call] : []));
+        const replayable =
+          tool !== undefined &&
+          next <= TOOL_STEP_CALLS_KEPT &&
+          kept.length === own.length &&
+          own.every((call) => call.tool === tool);
+        steps.push({
+          ...rest,
+          count: own.length,
+          // The text written before the step belongs before its first call.
+          ...(start === 0 && note !== undefined ? { note } : {}),
+          ...(detail ? { detail } : {}),
+          ...(error ? { error } : {}),
+          ...(replayable ? { tool, calls: kept } : {}),
+          ...(Object.keys(outcomes).length > 0 ? { outcomes } : {}),
+        });
+        start = end;
+      }
     }
     annotated.push({ ...block, steps });
   }

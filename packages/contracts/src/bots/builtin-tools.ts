@@ -50,6 +50,8 @@ export const BUILTIN_TOOL_NAMES = [
   "save_page",
   "generate_image",
   "generate_video",
+  "generate_speech",
+  "design_voice",
   "add_mcp_server",
   "remove_mcp_server",
   "remember",

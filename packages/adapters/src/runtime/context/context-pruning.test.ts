@@ -148,6 +148,30 @@ describe("context pruning on rebuild", () => {
     ).toEqual([false, true, true]);
   });
 
+  it("trims an image file the model read like a screenshot, and says to read it again", () => {
+    const messages = ["a.png", "b.png", "c.png"].map((path) => ({
+      role: "toolResult" as const,
+      toolCallId: path,
+      toolName: "read_file",
+      content: [
+        { type: "text" as const, text: path },
+        { type: "image" as const, data: path, mimeType: "image/png" as const },
+      ],
+      details: { path, mimeType: "image/png", size: 5, imageFile: true },
+      isError: false,
+      timestamp: 1,
+    }));
+
+    const pruned = pruneComputerScreenshotContext(messages, 2);
+    expect(pruned[0]).toMatchObject({
+      content: [
+        { type: "text", text: "a.png" },
+        { type: "text", text: "[Older image removed; read the file again if needed]" },
+      ],
+    });
+    expect(pruned.slice(1)).toEqual(messages.slice(1));
+  });
+
   it("honors a model-specific one-image limit", () => {
     const messages = ["frame-1", "frame-2", "frame-3"].map((frameId) => ({
       role: "toolResult" as const,

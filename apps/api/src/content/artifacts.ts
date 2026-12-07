@@ -374,7 +374,8 @@ async function readArtifact(
     size: row.size,
     version: row.version,
     createdAt: row.createdAt.toISOString(),
-    contentBase64: Buffer.from(bytes).toString("base64"),
+    // A view over the same memory: Buffer.from(bytes) would copy the whole file first.
+    contentBase64: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64"),
   };
 }
 

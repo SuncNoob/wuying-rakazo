@@ -25,6 +25,11 @@ export const MeSchema = z.object({
   phoneCallsEnabled: z.boolean().default(false),
   /** Operator-configured menu links. Absent from older servers. */
   navLinks: z.array(NavLinkSchema).default([]),
+  /**
+   * What the operator hides on this deployment (RAKAZO_HIDDEN_FEATURES): "organizations", "docs",
+   * or "computer-provider:<id>". Nothing is removed; clearing the setting shows it all again.
+   */
+  hiddenFeatures: z.array(z.string()).optional(),
   userId: Id,
   email: z.string().email(),
   name: z.string(),

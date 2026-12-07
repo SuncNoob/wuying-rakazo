@@ -1024,6 +1024,10 @@ msgid "Access key secret"
 msgstr "アクセスキーシークレット"
 
 #: apps/web/src/pages/integrations/McpServerForm.tsx
+msgid "Access token"
+msgstr "アクセストークン"
+
+#: apps/web/src/pages/integrations/McpServerForm.tsx
 msgid "Access token (optional)"
 msgstr "アクセストークン（任意）"
 
@@ -6379,14 +6383,6 @@ msgstr "フルスクリーン"
 msgid "Gateway ID"
 msgstr "ゲートウェイID"
 
-#: apps/web/src/components/computers/ComputerProviderSettings.tsx
-msgid "Gateway token"
-msgstr "ゲートウェイトークン"
-
-#: apps/web/src/components/computers/ComputerProviderSettings.tsx
-msgid "Gateway URL"
-msgstr "ゲートウェイURL"
-
 #: apps/mobile/app/(settings)/_layout.tsx
 #: apps/mobile/app/(settings)/account.tsx
 #: apps/web/src/pages/settings/settings-nav.ts
@@ -6530,6 +6526,10 @@ msgstr "触覚フィードバック"
 #: apps/mobile/app/(settings)/general.tsx
 msgid "Hardware keyboard"
 msgstr "ハードウェアキーボード"
+
+#: apps/web/src/pages/onboarding/model-step.tsx
+msgid "Have a token or API key from a gateway? Choose the first option."
+msgstr "ゲートウェイのトークンやAPIキーをお持ちですか？最初の項目を選択してください。"
 
 #: apps/mobile/app/(settings)/mcp-server.tsx
 #: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
@@ -7958,6 +7958,10 @@ msgstr "モデル: {model}、{detail}"
 msgid "Models"
 msgstr "モデル"
 
+#: apps/web/src/pages/onboarding/model-step.tsx
+msgid "Models are listed once the address and key are in. If none appear, type the exact model name."
+msgstr "アドレスとキーを入力するとモデルが一覧表示されます。表示されない場合は、正確なモデル名を入力してください。"
+
 #: apps/web/src/components/billing/CreditChoice.tsx
 msgid "Models at provider cost"
 msgstr "プロバイダー原価でのモデル利用"
@@ -9005,6 +9009,10 @@ msgstr "未完了の作業"
 #: apps/web/src/pages/onboarding/use-onboarding-model.ts
 msgid "OpenAI API"
 msgstr "OpenAI API"
+
+#: apps/web/src/pages/onboarding/use-onboarding-model.ts
+msgid "OpenAI-compatible (any token gateway)"
+msgstr "OpenAI互換（任意のトークンゲートウェイ）"
 
 #: apps/mobile/components/models/compatible-endpoint-form.tsx
 #: apps/web/src/pages/model-settings/compatible-model-fields.tsx
@@ -11502,6 +11510,10 @@ msgstr "Rakazoにログイン"
 msgid "Sign in to your account, then link this provider in settings"
 msgstr "アカウントにログインしてから、設定でこのプロバイダーをリンクしてください"
 
+#: apps/web/src/pages/integrations/McpServerForm.tsx
+msgid "Sign in with"
+msgstr "サインイン方法"
+
 #: apps/web/src/pages/auth/Auth.tsx
 msgid "Sign in with demo account"
 msgstr "デモアカウントでログイン"
@@ -12283,6 +12295,10 @@ msgstr "コンピューターは次回の起動時に、選択した時点のフ
 msgid "The computer gets these files when it next starts. Its current files stay restorable."
 msgstr "コンピューターは次回の起動時にこれらのファイルを取得します。現在のファイルも引き続き復元できます。"
 
+#: apps/web/src/pages/onboarding/model-step.tsx
+msgid "The gateway’s API address, usually ending in /v1."
+msgstr "ゲートウェイのAPIアドレス。通常は /v1 で終わります。"
+
 #: packages/i18n/src/bot-removal.ts
 msgid "The group {names} will be deleted too, including its messages, files, and pages."
 msgstr "グループ「{names}」も、メッセージ、ファイル、ページとともに削除されます。"
@@ -12382,6 +12398,10 @@ msgstr "共有リンクは使えなくなります"
 #: packages/i18n/src/run-error.ts
 msgid "The sign-in token expired or was revoked. Connect that model provider again."
 msgstr "ログイントークンの有効期限が切れたか、取り消されました。そのモデルプロバイダーを再接続してください。"
+
+#: apps/web/src/pages/onboarding/model-step.tsx
+msgid "The token or API key the gateway gave you. Leave it empty only if the server needs none."
+msgstr "ゲートウェイから発行されたトークンまたはAPIキー。サーバーがキーを必要としない場合のみ空欄にします。"
 
 #: apps/mobile/app/meeting-transcript.tsx
 #: apps/web/src/pages/shell/meetings/meeting-transcript.tsx
@@ -14144,3 +14164,189 @@ msgstr "データ保持なし"
 #: apps/web/src/components/vault/VaultItemEditor.tsx
 msgid "ZIP or postal code"
 msgstr "郵便番号"
+
+#: apps/web/src/components/messages/ToolActivityDisclosure.tsx
+msgid "{failedCount, plural, one {# failed} other {# failed}}"
+msgstr "{failedCount, plural, one {#件失敗} other {#件失敗}}"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "**Flange built and measured**\n"
+"\n"
+"- Bounding box 120 × 120 × 12 mm\n"
+"- Volume 115,672 mm³, 0.01% off the target\n"
+"- Closed mesh, 7 through holes, 0 non-manifold edges\n"
+"\n"
+"Files: flange.blend, flange.stl, render.png"
+msgstr "**フランジを作成し、実測しました**\n"
+"\n"
+"- バウンディングボックス 120 × 120 × 12 mm\n"
+"- 体積 115,672 mm³、目標との差 0.01%\n"
+"- 閉じたメッシュ、貫通穴 7 個、非多様体エッジ 0\n"
+"\n"
+"ファイル: flange.blend、flange.stl、render.png"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "**Survey ready: 18 papers, all checked**\n"
+"\n"
+"- Every title and year was read from the paper's own page, not from memory\n"
+"- 4 method families, an 11-row comparison table, 5 open questions\n"
+"- 2 claims marked as not verified\n"
+"\n"
+"Files: report.md, sources.json"
+msgstr "**調査完了: 論文 18 本、すべて確認済み**\n"
+"\n"
+"- タイトルと年は記憶ではなく、各論文のページから取得\n"
+"- 手法 4 系統、11 行の比較表、未解決の課題 5 件\n"
+"- 未検証の主張 2 件を明記\n"
+"\n"
+"ファイル: report.md、sources.json"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "**Video ready: 42 seconds, 3 shots**\n"
+"\n"
+"- 9 generated clips with the same fox in each, described once in a character sheet\n"
+"- Narration in two voices, music under it, subtitles burned in\n"
+"- 1280 × 720 MP4, 14 MB\n"
+"\n"
+"Files: moon-lake.mp4, shots.json"
+msgstr "**動画が完成：42秒、3カット**\n"
+"\n"
+"- 生成したクリップ9本、どれも同じキツネ（キャラクターシートで一度だけ定義）\n"
+"- 2人の声のナレーション、BGM、焼き込み字幕\n"
+"- 1280 × 720 の MP4、14 MB\n"
+"\n"
+"ファイル：moon-lake.mp4、shots.json"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "3D modeler"
+msgstr "3Dモデラー"
+
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+msgid "Add cloud computer"
+msgstr "クラウドコンピューターを追加"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Alibaba Cloud or RAM AccessKey ID"
+msgstr "Alibaba Cloud / RAM の AccessKey ID"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Alibaba Cloud or RAM AccessKey secret"
+msgstr "Alibaba Cloud / RAM の AccessKey シークレット"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "An AccessKey that can start, stop and sign in to the cloud computer, and issue the token bots reach it with. Better than your main account's: a RAM user's, created in the RAM console (ram.console.aliyun.com) and allowed only ecd:DescribeDesktops, ecd:StartDesktops, ecd:StopDesktops, ecd:GetAuthCode, ecd:GetLatestThirdAppAccessToken and ecd:CreateThirdAppAccessToken."
+msgstr "クラウドコンピューターの起動・停止、画面へのサインイン、ボットが接続に使うトークンの発行に使います。メインアカウントのものより、RAM コンソール（ram.console.aliyun.com）で作成し ecd:DescribeDesktops、ecd:StartDesktops、ecd:StopDesktops、ecd:GetAuthCode、ecd:GetLatestThirdAppAccessToken、ecd:CreateThirdAppAccessToken だけを許可した RAM ユーザーのものをおすすめします。"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "Builds parts in Blender by script and measures them before delivery"
+msgstr "Blenderでスクリプトから部品を作り、納品前に実測します"
+
+#: apps/mobile/app/bot-settings.tsx
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+#: apps/web/src/pages/shell/computers/cloud-computer-picker.tsx
+msgid "Cloud computer"
+msgstr "クラウドコンピューター"
+
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+msgid "Computer name"
+msgstr "コンピューター名"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Convenience account ID"
+msgstr "コンビニエンスアカウント ID"
+
+#: apps/web/src/pages/shell/computers/cloud-computer-picker.tsx
+msgid "Could not change the computer"
+msgstr "コンピューターを変更できませんでした"
+
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+msgid "Could not delete the cloud computer"
+msgstr "クラウドコンピューターを削除できませんでした"
+
+#: apps/mobile/app/bot-settings.tsx
+#: apps/web/src/pages/shell/computers/cloud-computer-picker.tsx
+msgid "Default ({defaultName})"
+msgstr "デフォルト（{defaultName}）"
+
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+msgid "Its bots go back to the default computer."
+msgstr "このコンピューターのボットはデフォルトのコンピューターに戻ります。"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "Literature surveys and data analysis you can check"
+msgstr "検証できる文献調査とデータ分析"
+
+#: apps/web/src/pages/shell/computers/use-computer-controls.tsx
+msgid "Open here"
+msgstr "ここで開く"
+
+#: apps/web/src/pages/shell/computers/computer-idle-sleep.tsx
+msgid "Power off when idle"
+msgstr "アイドル時に電源を切る"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "Research assistant"
+msgstr "リサーチアシスタント"
+
+#: apps/mobile/app/bot-settings.tsx
+#: apps/web/src/pages/shell/computers/cloud-computer-picker.tsx
+msgid "Runs on"
+msgstr "実行先"
+
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+msgid "Share with everyone"
+msgstr "全員と共有"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "Short AI videos with voice-over, music and subtitles"
+msgstr "ナレーション・音楽・字幕付きの短いAI動画"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Shown once, when the AccessKey is created. It is saved encrypted and never shown here again."
+msgstr "AccessKey の作成時に一度だけ表示されます。暗号化して保存され、ここに再び表示されることはありません。"
+
+#: apps/web/src/components/computers/CloudComputerSettings.tsx
+msgid "Shown when you choose where a bot runs. Use a name you will recognize, such as Office Windows."
+msgstr "ボットの実行先を選ぶときに表示される名前です。「オフィスの Windows」など、見て分かる名前にしてください。"
+
+#: apps/web/src/lib/computers/computer-screen.ts
+msgid "The cloud computer refused the sign-in. Check its user in Settings."
+msgstr "クラウドコンピューターがサインインを拒否しました。設定でユーザーを確認してください。"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "The cloud computer's ID, starting with ecd-. It is in the cloud computer list of the Wuying console (ecd.console.aliyun.com)."
+msgstr "クラウドコンピューターの ID で、ecd- で始まります。Wuying コンソール（ecd.console.aliyun.com）のクラウドコンピューター一覧に表示されます。"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "The convenience account the cloud computer is assigned to: the user name you sign in to the Wuying client with. The console shows it on the cloud computer. The live screen signs in as this account."
+msgstr "クラウドコンピューターが割り当てられたコンビニエンスアカウントで、Wuying クライアントにサインインするユーザー名です。コンソールのクラウドコンピューター情報に表示されます。ライブ画面はこのアカウントでサインインします。"
+
+#: apps/web/src/lib/computers/computer-screen.ts
+#: apps/web/src/pages/shell/computers/use-computer-controls.tsx
+msgid "The screen is open in another window"
+msgstr "画面は別のウィンドウで開かれています"
+
+#: apps/mobile/lib/bots/bot-template-copy.ts
+#: apps/web/src/components/bot-templates/bot-template-copy.ts
+msgid "Video maker"
+msgstr "動画メーカー"
+
+#: apps/web/src/pages/auth/Paywall.tsx
+msgid "Web and desktop apps"
+msgstr "Web アプリとデスクトップアプリ"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Where the cloud computer is, such as cn-hangzhou or cn-shanghai; the console shows it. Leave it empty for cn-hangzhou."
+msgstr "クラウドコンピューターのリージョンで、cn-hangzhou や cn-shanghai などです。コンソールに表示されます。空欄の場合は cn-hangzhou です。"
+
+#: apps/web/src/components/computers/ComputerProviderSettings.tsx
+msgid "Wuying instance ID"
+msgstr "Wuying インスタンス ID"

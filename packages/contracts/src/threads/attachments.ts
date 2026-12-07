@@ -50,6 +50,9 @@ export const ATTACHMENT_AUDIO_MIME_TYPES = [
   "audio/mp4",
 ] as const;
 
+/** Any file whose format has no entry of its own: stored and handed to the bot as is. */
+export const ATTACHMENT_GENERIC_MIME_TYPE = "application/octet-stream";
+
 export const ATTACHMENT_ARCHIVE_MIME_TYPES = [
   "application/zip",
   "application/vnd.rar",
@@ -77,6 +80,14 @@ export const ATTACHMENT_FILE_MIME_TYPES = [
   "text/html",
   "application/json",
   ...ATTACHMENT_ARCHIVE_MIME_TYPES,
+  "application/msword",
+  "application/vnd.ms-powerpoint",
+  "application/rtf",
+  "application/xml",
+  "application/x-tar",
+  "application/gzip",
+  "video/webm",
+  ATTACHMENT_GENERIC_MIME_TYPE,
 ] as const;
 
 export const ATTACHMENT_ALLOWED_MIME_TYPES = [

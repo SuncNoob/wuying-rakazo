@@ -59,6 +59,8 @@ export const ComputerStatusSchema = z.object({
   shared: z.boolean().optional(),
   /** True when another person in the Space has control, so this viewer only watches. */
   controlledByOther: z.boolean().optional(),
+  /** Whether the computer powers off after a while idle; false keeps it on around the clock. */
+  idleSleep: z.boolean().optional(),
   /** The viewer's own control lease, set only for the person holding it; closing hands it back. */
   controlLeaseId: Id.optional(),
 });
@@ -72,9 +74,18 @@ export const ComputerScreenSchema = z.object({
    * opened, so loading it a second time, or loading a newer one beside it, loses the screen.
    * `screen` names what the URL shows apart from that code: URLs with the same value show the
    * same screen. Absent when the URL can be loaded again, and from older servers.
+   * `session` is the one live session every sign-in to this screen replaces: `id` names it
+   * whichever view the URL shows, and `connected` says someone holds it now, so loading the URL
+   * ends theirs. Absent when the provider cannot tell.
    */
-  singleUseSignIn: z.object({ screen: z.string() }).optional(),
+  singleUseSignIn: z
+    .object({
+      screen: z.string(),
+      session: z.object({ id: z.string(), connected: z.boolean() }).optional(),
+    })
+    .optional(),
 });
+export type ComputerScreen = z.infer<typeof ComputerScreenSchema>;
 
 export const ComputerReleaseReasonSchema = z.enum(["done", "skipped"]);
 export type ComputerReleaseReason = z.infer<typeof ComputerReleaseReasonSchema>;
@@ -87,6 +98,8 @@ export const ComputerProviderDescriptorSchema = z.object({
   fields: z.array(ComputerProviderFieldSchema),
   /** `signIn`: an account connects it by signing in to the provider instead of entering keys. */
   capabilities: z.object({ perAccount: z.boolean(), signIn: z.boolean() }),
+  /** The provider's own MCP gateway, when its saved computers can sign a connected server in. */
+  mcpEndpoint: z.string().url().optional(),
 });
 export type ComputerProviderDescriptor = z.infer<typeof ComputerProviderDescriptorSchema>;
 export const ComputerProviderSettingsSchema = z.object({
@@ -167,6 +180,61 @@ export function computerSizeChoice(
   if (!available.includes(size)) return "upgrade";
   return size === computer.savedSize ? "unchanged" : "save";
 }
+
+/**
+ * The deployment's own computers as a cloud computer: every account sees it and no one edits it
+ * here. A bot chooses it by this id.
+ */
+export const DEPLOYMENT_CLOUD_COMPUTER_ID = "deployment";
+
+/** A cloud computer bots can choose: one saved in Settings, or the deployment's own. Secrets are never returned. */
+export const CloudComputerSchema = z.object({
+  id: Id,
+  name: z.string(),
+  provider: z.string(),
+  /** Saved by an admin for every account; otherwise it belongs to the signed-in account. */
+  shared: z.boolean(),
+  /** Whether the signed-in account may change or remove it. */
+  editable: z.boolean(),
+  /** Its field values and which secrets are saved, only for an account that may edit it. */
+  values: z.record(z.string(), z.string()),
+  savedSecrets: z.record(z.string(), z.boolean()),
+});
+export type CloudComputer = z.infer<typeof CloudComputerSchema>;
+
+export const CloudComputerListSchema = z.object({
+  computers: z.array(CloudComputerSchema),
+  /** Where this account's bots run when they chose none; null when unavailable. */
+  defaultId: Id.nullable(),
+  /** Providers a cloud computer can be added on. */
+  providers: z.array(ComputerProviderDescriptorSchema),
+  /** Whether the signed-in account may save cloud computers for every account. */
+  canShare: z.boolean(),
+  /** False on deployments that run every computer on their own provider. */
+  available: z.boolean(),
+});
+export type CloudComputerList = z.infer<typeof CloudComputerListSchema>;
+
+/** What a bot in the current space can run on. */
+export const CloudComputerChoicesSchema = z.object({
+  /** The computer a bot that chose none runs on. */
+  defaultName: z.string(),
+  /** Every other one it can choose; empty when there is nothing to choose. */
+  computers: z.array(z.object({ id: Id, name: z.string() })),
+});
+export type CloudComputerChoices = z.infer<typeof CloudComputerChoicesSchema>;
+
+export const CloudComputerSaveSchema = z.object({
+  /** The cloud computer to change; omitted to add one. */
+  id: Id.optional(),
+  /** Admins only, and only when adding: save it for every account. */
+  shared: z.boolean().optional(),
+  name: z.string().trim().min(1).max(60),
+  provider: z.string().trim().min(1).max(64),
+  /** Blank secret fields keep the ones already saved. */
+  values: z.record(z.string().max(64), z.string().trim().max(4096)).default({}),
+});
+export type CloudComputerSave = z.infer<typeof CloudComputerSaveSchema>;
 
 /** The vCPUs and memory each computer size provides. */
 export const COMPUTER_SIZE_SPECS: Record<ComputerSize, { vcpus: number; memoryGb: number }> = {

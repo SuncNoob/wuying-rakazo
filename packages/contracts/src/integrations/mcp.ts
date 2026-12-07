@@ -230,12 +230,19 @@ const McpStdioOAuthClientInput = z
   .object({ ...McpOAuthClientFields, authorizationServer: McpRemoteEndpointSchema })
   .nullable()
   .optional();
+/**
+ * A saved cloud computer whose provider issues the server's bearer token each time it connects,
+ * in place of a typed `secret`. Only for that provider's own MCP gateway. On update, omit it to
+ * keep the stored one and send null to remove it; a new endpoint or a typed `secret` removes it.
+ */
+const McpCredentialComputerInput = Id.nullable().optional();
 export const McpServerConfigInput = z.discriminatedUnion("transport", [
   McpServerBaseInput.extend({
     transport: z.literal("streamable_http"),
     endpoint: McpRemoteEndpointSchema,
     headers: McpHeadersSchema.default({}),
     secret: z.string().max(16384).optional(),
+    credentialComputerId: McpCredentialComputerInput,
     oauthClient: McpOAuthClientInput,
   }),
   McpServerBaseInput.extend({
@@ -243,6 +250,7 @@ export const McpServerConfigInput = z.discriminatedUnion("transport", [
     endpoint: McpRemoteEndpointSchema,
     headers: McpHeadersSchema.default({}),
     secret: z.string().max(16384).optional(),
+    credentialComputerId: McpCredentialComputerInput,
     oauthClient: McpOAuthClientInput,
   }),
   McpServerBaseInput.extend({
@@ -298,6 +306,8 @@ export const McpServerSchema = z.object({
   fileKeys: z.array(z.string()),
   headerKeys: z.array(z.string()),
   hasSecret: z.boolean(),
+  /** The saved cloud computer that issues this server's bearer token, when one does. */
+  credentialComputerId: Id.nullable().optional(),
   oauthStatus: z.enum(["none", "connected", "reconnect"]),
   /** The pre-registered OAuth client, when one is configured. Its secret is never returned. */
   oauthClientId: z.string().nullable(),

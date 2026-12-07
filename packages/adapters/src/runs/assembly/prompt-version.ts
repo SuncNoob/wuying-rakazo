@@ -22,6 +22,7 @@ import {
   PRIVATE_WORKSPACE_INSTRUCTION,
   persistentComputerInstruction,
   runIdentityInstruction,
+  unansweredHostInstruction,
   userTurnInstructions,
   voiceCallInstruction,
 } from "./run-instructions.prompt.js";
@@ -68,7 +69,22 @@ export function promptVersionParts() {
         ),
       ),
     ),
-    hosts: ["wuying", "local"].map((kind) => hostComputerInstruction(kind, host)),
+    hosts: [
+      ...["wuying", "local"].map((kind) => hostComputerInstruction(kind, host)),
+      ...["win32", "linux"].map((platform) =>
+        hostComputerInstruction(
+          "wuying",
+          {
+            ...host,
+            platform,
+            system: "system",
+            programs: { found: "1", bare: "", missing: null },
+          },
+          { workspace: ["folder"], commandMinutes: 1 },
+        ),
+      ),
+      unansweredHostInstruction("wuying"),
+    ],
     dockerComputer: toolSets.map((disabled) => dockerComputerToolInstruction("docker", disabled)),
     workspaces: [PRIVATE_WORKSPACE_INSTRUCTION, teamWorkspaceInstruction("bot")],
     taskCatalog: TASK_CATALOG_GUIDANCE,

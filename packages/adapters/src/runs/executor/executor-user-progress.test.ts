@@ -263,6 +263,7 @@ async function runTurn(
                 {
                   blocks: [{ kind: "text", text: options.priorProgressText }],
                   clientNonce: userProgressClientNonce(run.id),
+                  createdAt: new Date(),
                 },
               ]
             : [],
@@ -680,6 +681,63 @@ describe("notes that can't be posted as messages", () => {
     expect(statuses).toEqual(["Four.", "Five.", "Six."]);
   });
 
+  it("posts one more note each time three minutes have passed since the last", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const { messages, append } = await runTurn("All done.", false, undefined, [], "fyi", {
+        startedAt: new Date(Date.now() - 120_000),
+        runtime: async function* () {
+          for (const [index, note] of ["One.", "Two.", "Three.", "Four.", "Five."].entries()) {
+            // The work goes on for minutes between the third note and the fourth.
+            if (index === 3) vi.setSystemTime(Date.now() + 180_000);
+            yield { type: "text", text: note };
+            yield { type: "tool", name: "list_files", args: {}, executionId: `call-${index}` };
+          }
+          yield { type: "text", text: "All done." };
+          yield { type: "done", text: "" };
+        },
+      });
+      expect(sentTexts(messages)).toEqual(["One.", "Two.", "Three.", "Four."]);
+      const statuses = progress(append)
+        .filter((event) => (event.payload as { reset?: boolean }).reset)
+        .map((event) => (event.payload as { text: string }).text);
+      expect(statuses).toEqual(["Five."]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("posts what the bot wrote before a file it attaches on a long turn, whatever the budget", async () => {
+    const turn = (startedAt?: Date) =>
+      runTurn("All done.", false, undefined, [], "fyi", {
+        startedAt,
+        runtime: async function* () {
+          for (const [index, note] of ["One.", "Two.", "Three.", "Four."].entries()) {
+            yield { type: "text", text: note };
+            yield { type: "tool", name: "list_files", args: {}, executionId: `call-${index}` };
+          }
+          yield { type: "text", text: "The preview: the lamp is too bright, fixing that next." };
+          yield {
+            type: "tool",
+            name: "attach_file",
+            args: { path: "preview.png" },
+            executionId: "call-attach",
+          };
+          yield { type: "text", text: "All done." };
+          yield { type: "done", text: "" };
+        },
+      });
+    const long = await turn(new Date(Date.now() - 120_000));
+    expect(sentTexts(long.messages)).toEqual([
+      "One.",
+      "Two.",
+      "Three.",
+      "The preview: the lamp is too bright, fixing that next.",
+    ]);
+    // A quick reply that hands over a file says what it is in the reply itself.
+    expect(sentTexts((await turn()).messages)).toEqual([]);
+  });
+
   it.each([
     "Checking the totals.",
     `Opening the supplier portal ${"and checking every invoice ".repeat(4)}now.`,
@@ -719,6 +777,86 @@ describe("notes that can't be posted as messages", () => {
         },
       ],
     });
+  });
+
+  /** A saved reply's steps as the chat shows them, without what is kept for later turns. */
+  const shownSteps = (blocks: MessageBlock[]) =>
+    blocks.flatMap((block) =>
+      block.kind === "steps"
+        ? (block.steps as (typeof block.steps)[number][]).map((step) => {
+            const {
+              tool: _tool,
+              calls: _calls,
+              ...shown
+            } = step as typeof step & {
+              tool?: string;
+              calls?: unknown;
+            };
+            return shown;
+          })
+        : [],
+    );
+
+  it("keeps what each step did with the steps of the saved reply", async () => {
+    const { finalizeRun } = await runTurn("", false, undefined, [], "fyi", {
+      runtimeEvents: [
+        { type: "tool", name: "shell", args: { command: "uname -sr" }, executionId: "call-1" },
+        { type: "tool", name: "shell", args: { command: "pwd" }, executionId: "call-2" },
+        { type: "tool", name: "read_file", args: { path: "notes.md" }, executionId: "call-3" },
+        { type: "text", text: "All three ran." },
+        { type: "done", text: "" },
+      ],
+    });
+    expect(shownSteps(finalizeRun.mock.calls[0]![0].blocks)).toEqual([
+      { label: "Shell", count: 1, detail: "Running: uname -sr" },
+      { label: "Shell", count: 1, detail: "Running: pwd" },
+      { label: "Read file", count: 1, detail: "Reading notes.md" },
+    ]);
+  });
+
+  it("marks the step of a call that failed, whether its result or its event comes first", async () => {
+    const { finalizeRun } = await runTurn("", false, undefined, [], "fyi", {
+      runtime: async function* (request) {
+        yield {
+          type: "tool",
+          name: "read_file",
+          args: { path: "missing.txt" },
+          executionId: "call-1",
+        };
+        await request.onToolCompleted?.({
+          name: "read_file",
+          executionId: "call-1",
+          durationMs: 3,
+          error: new Error("File not found: missing.txt\n    at readFile"),
+        });
+        // This call finishes before its own event is handled.
+        await request.onToolCompleted?.({
+          name: "shell",
+          executionId: "call-2",
+          durationMs: 9,
+          result: { stdout: "", stderr: "make: no rule to make target\n", code: 2 },
+        });
+        yield { type: "tool", name: "shell", args: { command: "make" }, executionId: "call-2" };
+        yield { type: "text", text: "Both failed." };
+        yield { type: "done", text: "" };
+      },
+    });
+    expect(shownSteps(finalizeRun.mock.calls[0]![0].blocks)).toEqual([
+      {
+        label: "Read file",
+        count: 1,
+        detail: "Reading missing.txt",
+        error: "File not found: missing.txt",
+        outcomes: { failed: 1 },
+      },
+      {
+        label: "Shell",
+        count: 1,
+        detail: "Running: make",
+        error: "exit code 2: make: no rule to make target",
+        outcomes: { failed: 1 },
+      },
+    ]);
   });
 
   it("brings every working-line note back, in order, when nothing follows the last step", async () => {
@@ -1791,9 +1929,18 @@ describe("a stray NO_RESPONSE on runs that must reply", () => {
     finalizeRun.mock.calls[0]![0].blocks.filter((block) => block.kind === "text")
       .map((block) => block.text)
       .join("");
+  const streamedText = (append: Awaited<ReturnType<typeof runTurn>>["append"]) =>
+    append.mock.calls
+      .map(([event]) => event)
+      .filter((event) => event.type === "thread.progress")
+      .map((event) => {
+        const payload = event.payload as { text?: string; delta?: string };
+        return payload.text ?? payload.delta ?? "";
+      })
+      .join("");
 
   it("drops the sentinel a late follow-up message adds after a user run's final answer", async () => {
-    const { finalizeRun } = await runTurn("", false, undefined, [], "fyi", {
+    const { finalizeRun, append } = await runTurn("", false, undefined, [], "fyi", {
       runtimeEvents: [
         { type: "text", text: "Saved the PDF: /tmp/report.pdf" },
         { type: "turn" },
@@ -1804,6 +1951,44 @@ describe("a stray NO_RESPONSE on runs that must reply", () => {
     });
     expect(savedText(finalizeRun)).toBe("Saved the PDF: /tmp/report.pdf");
     expect(finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ markUnread: true }));
+    // Nor does it flash in the live reply while it streams.
+    expect(streamedText(append)).toBe("Saved the PDF: /tmp/report.pdf");
+  });
+
+  it("streams a real answer to a late follow-up once it is more than the sentinel", async () => {
+    const { finalizeRun, append } = await runTurn("", false, undefined, [], "fyi", {
+      runtimeEvents: [
+        { type: "text", text: "Started the install." },
+        { type: "turn" },
+        { type: "text", text: "N" },
+        { type: "text", text: "ow it is installed." },
+        { type: "done", text: "Started the install.Now it is installed." },
+      ],
+    });
+    expect(savedText(finalizeRun)).toBe("Started the install.\n\nNow it is installed.");
+    expect(streamedText(append)).toBe("Started the install.\n\nNow it is installed.");
+  });
+
+  it("stays quiet when a run that already messaged the user ends on the sentinel alone", async () => {
+    const { finalizeRun, messages } = await runTurn("", false, undefined, [], "fyi", {
+      executeTools: true,
+      runtimeEvents: [
+        { type: "steered", fromRunUser: true },
+        {
+          type: "tool",
+          name: "message_user",
+          args: { message: "Installed and opened it." },
+          executionId: "call-1",
+        },
+        { type: "turn" },
+        { type: "text", text: "NO_RESPONSE" },
+        { type: "done", text: "NO_RESPONSE" },
+      ],
+    });
+    expect(messages.map((message) => message.blocks)).toContainEqual([
+      expect.objectContaining({ text: "Installed and opened it." }),
+    ]);
+    expect(savedText(finalizeRun)).toBe("");
   });
 
   it("drops repeated sentinels glued onto a user run's final answer", async () => {

@@ -747,8 +747,8 @@ export function AuthFrame({
               aria-live="polite"
               className={
                 surface
-                  ? "mt-5 mb-6 text-balance text-center text-display font-medium tracking-tight"
-                  : "mt-7 mb-9 text-balance text-center text-display font-medium tracking-tight"
+                  ? "mt-5 mb-6 text-balance text-center font-display text-display font-medium tracking-tight"
+                  : "mt-7 mb-9 text-balance text-center font-display text-display font-medium tracking-tight"
               }
             >
               {title}

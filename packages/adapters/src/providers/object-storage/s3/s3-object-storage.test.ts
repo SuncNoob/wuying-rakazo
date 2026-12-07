@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createServer, Agent as HttpAgent } from "node:http";
 import { Agent as HttpsAgent } from "node:https";
 import type { AddressInfo } from "node:net";
@@ -123,6 +124,9 @@ function fakeS3() {
       return send(204);
     }
     if (req.method === "POST" && query.has("delete")) {
+      // As the services that still require the header answer a batch delete without it.
+      if (req.headers["content-md5"] !== createHash("md5").update(body).digest("base64"))
+        return send(400, "<Error><Code>MissingArgument</Code></Error>");
       for (const match of body.toString().matchAll(/<Key>([^<]*)<\/Key>/g))
         objects.delete(
           match[1]!.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"),

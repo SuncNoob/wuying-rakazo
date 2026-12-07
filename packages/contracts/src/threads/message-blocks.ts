@@ -283,6 +283,10 @@ export const MessageBlock = z.discriminatedUnion("kind", [
         count: z.number().int().positive(),
         /** What the bot wrote just before this step, kept out of its reply. */
         note: z.string().optional(),
+        /** What the step did, as its live status line said it: the command, the file, the page. */
+        detail: z.string().optional(),
+        /** Why the step failed: the first line of its error. */
+        error: z.string().optional(),
         /** How many of this step's calls succeeded, failed, or were stopped before finishing. */
         outcomes: z
           .object({

@@ -3,6 +3,9 @@ import * as z from "zod";
 import { Id } from "../ids.js";
 import { botId } from "../rpc/inputs.js";
 import {
+  CloudComputerChoicesSchema,
+  CloudComputerListSchema,
+  CloudComputerSaveSchema,
   CloudComputersSchema,
   ComputerHomeVersionSchema,
   ComputerProviderSettingsSchema,
@@ -33,6 +36,14 @@ export const computersRpc = {
         complete: oc.input(ComputerSignInCompleteSchema).output(ComputerProviderSettingsSchema),
       },
     },
+    /** The cloud computers bots can choose: the account's own and those shared by admins. */
+    cloud: {
+      list: oc.output(CloudComputerListSchema),
+      /** What a bot in the current space can run on: shared ones and the space owner's. */
+      choices: oc.output(CloudComputerChoicesSchema),
+      save: oc.input(CloudComputerSaveSchema).output(CloudComputerListSchema),
+      remove: oc.input(z.object({ id: Id })).output(CloudComputerListSchema),
+    },
   },
   /** Null where sizes cannot be chosen: no plan prices them or the provider has one size. */
   cloudComputers: {
@@ -55,6 +66,9 @@ export const computersRpc = {
       .output(z.object({ ok: z.literal(true) })),
     dismissUpdate: oc.input(z.object({ id: Id })).output(z.object({ ok: z.literal(true) })),
     dismissDiskWarning: oc.input(botId).output(z.object({ ok: z.literal(true) })),
+    setIdleSleep: oc
+      .input(z.object({ botId: Id, enabled: z.boolean() }))
+      .output(z.object({ ok: z.literal(true) })),
     /** Earlier saved copies of the computer's home, newest first. */
     homeVersions: oc.input(botId).output(z.array(ComputerHomeVersionSchema)),
     /** Makes an earlier copy current; the stopped computer gets it on its next start. */

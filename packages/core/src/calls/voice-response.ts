@@ -1,7 +1,7 @@
 import { readJsonObjectWithin, readResponseWithin } from "../primitives/response-bytes.js";
 
-/** How long a client waits for `/api/voice/*` to answer. */
-export const VOICE_RESPONSE_TIMEOUT_MS = 70_000;
+/** How long a client waits for `/api/voice/*` to answer: the server's 120 s for speech, plus margin. */
+export const VOICE_RESPONSE_TIMEOUT_MS = 130_000;
 /** The most a transcription response may be; a transcript is far smaller. */
 export const MAX_TRANSCRIPTION_RESPONSE_BYTES = 64 * 1024;
 /**

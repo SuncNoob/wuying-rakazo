@@ -1210,12 +1210,12 @@ it("names each model checkbox by its id alone", async () => {
   }
 });
 
-it("lists not-connected providers by name alone", async () => {
+it("lists not-connected providers by name alone, the compatible one first", async () => {
   models.list.mockResolvedValue([deepseekEntry, compatibleEntry]);
   const view = await renderSettings();
   try {
     await openPicker("Change Main model");
-    expect(pickerOptions()).toEqual(["DeepSeek", "Ollama Cloud", "OpenAI-compatible"]);
+    expect(pickerOptions()).toEqual(["OpenAI-compatible", "DeepSeek", "Ollama Cloud"]);
     expect(document.querySelectorAll("[cmdk-group-heading]")).toHaveLength(0);
   } finally {
     await view.unmount();

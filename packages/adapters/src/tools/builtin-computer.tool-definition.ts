@@ -25,7 +25,19 @@ export const computerTools: ConnectorTool[] = [
       "Generate one image from a prompt and attach it to chat. Uses the deployment media model and may incur charges. Do not retry failed submissions automatically.",
     inputSchema: {
       type: "object",
-      properties: { prompt: { type: "string", minLength: 1, maxLength: 4000 } },
+      properties: {
+        prompt: { type: "string", minLength: 1, maxLength: 4000 },
+        path: {
+          type: "string",
+          description: "Also save it as a PNG at this path in your working folder.",
+        },
+        aspect: {
+          type: "string",
+          enum: ["16:9", "9:16", "1:1", "4:3", "3:4"],
+          description:
+            "Width to height. Use the video's shape for a frame or scene; a clip keeps its first frame's shape.",
+        },
+      },
       required: ["prompt"],
     },
     readOnly: false,
@@ -40,6 +52,75 @@ export const computerTools: ConnectorTool[] = [
         prompt: { type: "string", minLength: 1, maxLength: 4000 },
         jobId: { type: "string", minLength: 1, maxLength: 200 },
       },
+    },
+    readOnly: false,
+  },
+  {
+    name: "generate_speech",
+    description:
+      "Speak one line with the voice provider connected in Voice settings and save it as an audio file in your working folder. Send independent lines together. Uses the owner's voice provider account and may incur charges.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        text: { type: "string", minLength: 1, maxLength: 2000 },
+        path: {
+          type: "string",
+          description:
+            "Where to save it in your working folder, ending in .mp3, e.g. voice/s01.mp3.",
+        },
+        voice_id: {
+          type: "string",
+          description: "A voice from design_voice or the provider. Defaults to this bot's voice.",
+        },
+        emotion: {
+          type: "object",
+          description:
+            'Feeling of the line, each weight 0 to 1, e.g. {"angry": 0.8}. Only providers with emotion control use it.',
+          properties: Object.fromEntries(
+            [
+              "happy",
+              "angry",
+              "sad",
+              "afraid",
+              "disgusted",
+              "melancholic",
+              "surprised",
+              "calm",
+            ].map((name) => [name, { type: "number", minimum: 0, maximum: 1 }]),
+          ),
+        },
+        speed: {
+          type: "number",
+          minimum: 0.5,
+          maximum: 2,
+          description: "1 is the voice's normal pace. Only providers with emotion control use it.",
+        },
+      },
+      required: ["text", "path"],
+    },
+    readOnly: false,
+  },
+  {
+    name: "design_voice",
+    description:
+      "Make a new reusable voice from a written description (gender, age, character, pace) with the connected voice provider. Returns its voice_id for generate_speech and saves the sample to path when given.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        description: { type: "string", minLength: 1, maxLength: 500 },
+        sample_text: {
+          type: "string",
+          minLength: 1,
+          maxLength: 300,
+          description: "A typical line for this voice, spoken in the sample.",
+        },
+        name: { type: "string", minLength: 1, maxLength: 60 },
+        path: {
+          type: "string",
+          description: "Optional .mp3 path in your working folder for the sample.",
+        },
+      },
+      required: ["description", "sample_text", "name"],
     },
     readOnly: false,
   },

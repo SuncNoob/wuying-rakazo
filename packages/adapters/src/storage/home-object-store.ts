@@ -107,8 +107,8 @@ export class HomeSaveConflictError extends Error {
  *
  * Each save packs the home into one archive, seals it with the home's data key (64 KiB
  * AES-256-GCM segments bound to the storage id and revision), and uploads it as
- * `homes/<storage id>/<revision>`. The database then moves the home to that revision. A few earlier
- * revisions, spread over recent days (`keptHomeRevisions`), stay restorable; the rest are deleted.
+ * `homes/<storage id>/<revision>`. The database then moves the home to that revision. The save
+ * before it (`keptHomeRevisions`) stays restorable; the rest are deleted.
  * Reads first bring the cache up to the stored revision, so a cache that was removed, or that
  * another host replaced, is downloaded again.
  *

@@ -10,6 +10,27 @@ const buildMcpUpdateMaterial = (
 ) => buildFromParsed(existing, McpServerConfigInput.parse(input), options);
 
 describe("buildMcpUpdateMaterial", () => {
+  it("drops the stored and the typed token for a server that signs in with a cloud computer", () => {
+    const remote = {
+      transport: "streamable_http",
+      slug: "x",
+      name: "x",
+      endpoint: "https://mcp.example.test",
+    };
+    expect(
+      buildMcpUpdateMaterial(
+        { secret: "stored-token", headers: { "X-Team": "stored" } },
+        { ...remote, headers: { "X-Team": "" }, secret: "typed-token" },
+        { dropSecret: true },
+      ),
+    ).toEqual({ action: "store", material: { headers: { "X-Team": "stored" } } });
+    // Nothing else was stored, so the caller deletes the secret row.
+    expect(
+      buildMcpUpdateMaterial({ secret: "stored-token" }, remote, { dropSecret: true }),
+    ).toEqual({ action: "store", material: {} });
+    expect(buildMcpUpdateMaterial({}, remote, { dropSecret: true })).toEqual({ action: "keep" });
+  });
+
   it("keeps the stored blob untouched when the update carries no credential data", () => {
     expect(
       buildMcpUpdateMaterial(

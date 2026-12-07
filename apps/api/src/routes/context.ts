@@ -105,6 +105,8 @@ export function createRouterContext(deps: RouterDeps) {
     actor: Actor | null;
     /** The signed-in session, so a push token ends with the session that registered it. */
     sessionId?: string;
+    /** As many people as the deployment allows are already using it. */
+    full?: boolean;
     browserSessionCookie?: string;
     nativeSessionId?: string;
     signal?: AbortSignal;
@@ -625,6 +627,7 @@ export function createRouterContext(deps: RouterDeps) {
   const signedIn = os.middleware(async ({ context, next }) => {
     const actor = context.actor;
     if (!actor) throw new ORPCError("UNAUTHORIZED");
+    if (context.full) throw tooManyOnline();
     return asTenant(actor, () => next({ context: { ...context, actor } }));
   });
 
@@ -696,3 +699,9 @@ export function createRouterContext(deps: RouterDeps) {
 }
 
 export type RouterContext = ReturnType<typeof createRouterContext>;
+
+function tooManyOnline() {
+  return new ORPCError("SERVICE_UNAVAILABLE", {
+    message: "Too many people are online. Try again in a few minutes.",
+  });
+}

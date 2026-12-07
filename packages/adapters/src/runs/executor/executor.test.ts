@@ -466,6 +466,28 @@ describe("run workspace checkpoint", () => {
     expect(persist).toHaveBeenCalledOnce();
   });
 
+  it("lets the save follow the reply only for an unsaved computer that keeps its own disk", async () => {
+    const keeps = createRunWorkspaceCheckpoint(
+      async () => undefined,
+      computer,
+      undefined,
+      () => Promise.resolve(true),
+    );
+    const loses = createRunWorkspaceCheckpoint(async () => undefined, computer);
+    const unknown = createRunWorkspaceCheckpoint(
+      async () => undefined,
+      computer,
+      undefined,
+      () => Promise.reject(new Error("provider is down")),
+    );
+
+    await expect(keeps.canFollowReply()).resolves.toBe(false);
+    for (const checkpoint of [keeps, loses, unknown]) checkpoint.markDirty();
+    await expect(keeps.canFollowReply()).resolves.toBe(true);
+    await expect(loses.canFollowReply()).resolves.toBe(false);
+    await expect(unknown.canFollowReply()).resolves.toBe(false);
+  });
+
   it("marks materialized steering files for checkpointing", async () => {
     const persist = vi.fn(async () => undefined);
     const checkpoint = createRunWorkspaceCheckpoint(persist, computer);
@@ -1519,7 +1541,7 @@ describe("userTurnInstructions", () => {
   const archiveBot =
     "archive_bot safely archives a bot in this space, yourself included. Use it when the user asks to remove a bot, or when another bot is finished and unused. The user can restore it or permanently delete it later. confirm_name must exactly match its name.";
   const replyGuidance =
-    "Send progress updates only when the work will take minutes — long computer tasks or multi-step jobs — never for quick replies and never to announce that you are starting. The one exception: once you are working in a browser or on a desktop on a task that will take a few minutes, tell the person right away with message_user that it will take a while. Even then send at most a few brief updates (a sentence or two each), not one per tool call, and do not narrate routine steps. Thinking stays private. message_user is capped at 500 characters and will be silently cut off if you exceed it \u2014 never put your final answer, a report, or any long-form deliverable in it. Always put the complete final answer in your normal reply, never split across message_user calls, and never assume a message_user update already delivered your content.";
+    "Send progress updates only when the work will take minutes — long computer tasks or multi-step jobs — never for quick replies and never to announce that you are starting. The one exception: once you are working in a browser or on a desktop on a task that will take a few minutes, tell the person right away with message_user that it will take a while. Even then send at most a few brief updates (a sentence or two each), not one per tool call, and do not narrate routine steps. On work that takes many minutes, show results as they come: when a step produces something the person can judge before the work is finished, such as a preview render, a draft or a first clip, and you have attach_file, attach it right then, write one sentence before the call on what it shows and what you will do next, and keep working without waiting for a reply. Attach each such result once, not every file you write. Thinking stays private. message_user is capped at 500 characters and will be silently cut off if you exceed it \u2014 never put your final answer, a report, or any long-form deliverable in it. Always put the complete final answer in your normal reply, never split across message_user calls, and never assume a message_user update already delivered your content.";
   const stableTail = [
     'For charts and data visualization, use the render_plot tool: it renders bar, line, scatter, histogram, heatmap, faceted and many more chart types from a JSON spec and attaches the PNG to the chat. Call render_plot with {"help": true} before your first chart to read the full guide.',
     'For a dashboard, report, tracker or comparison, build a page with save_page (call it with {"help": true} first for the kit guide). To change a page, pass its pageId with edits or new source instead of making a new page. {"list": true} lists your pages with their pageIds. In your reply, mention the page by its title; never paste its source.',
@@ -2072,6 +2094,19 @@ describe("persistentComputerInstruction", () => {
     expect(instruction).toContain("Use computer_observe and computer_act");
     expect(instruction).toContain("Use open_path and launch_app");
     expect(instruction).toContain("Use the file tools and shell");
+    expect(instruction).toContain("report only what the screen shows");
+  });
+
+  it("asks for a look at the screen before a claim only when the bot can observe it", () => {
+    const instruction = (disabled: string[]) =>
+      persistentComputerInstruction({
+        heldForTakeover: false,
+        graphicalToolsAllowed: true,
+        graphical: true,
+        disabled: new Set(disabled),
+      });
+    expect(instruction(["launch_app"])).toContain("report only what the screen shows");
+    expect(instruction(["computer_observe"])).not.toContain("report only what the screen shows");
   });
 
   it("does not prescribe a disabled shell or observe tool", () => {

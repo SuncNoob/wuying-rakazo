@@ -1,6 +1,12 @@
 import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import type { Bot, BotAvatarSet, ComputerMode, ThinkingLevel } from "@rakazo/contracts";
+import type {
+  Bot,
+  BotAvatarSet,
+  CloudComputerChoices,
+  ComputerMode,
+  ThinkingLevel,
+} from "@rakazo/contracts";
 import {
   BOT_DESCRIPTION_MAX_LENGTH,
   BOT_INSTRUCTIONS_MAX_LENGTH,
@@ -86,6 +92,8 @@ function BotSettings() {
   const [instructions, setInstructions] = useState("");
   const [color, setColor] = useState<string>(DEFAULT_BOT_AVATAR_COLOR);
   const [computerMode, setComputerMode] = useState<ComputerMode>("team");
+  // The cloud computer the bot's Team Computer runs on; "" is the default computers.
+  const [cloudComputerId, setCloudComputerId] = useState("");
   const [avatarSet, setAvatarSet] = useState<BotAvatarSet>("organic");
   const [avatarOpen, setAvatarOpen] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(focus === "model" || pickedModel !== undefined);
@@ -101,6 +109,9 @@ function BotSettings() {
     crossSpaceCommunication: boolean;
     fleetManagement: boolean;
   } | null>(null);
+  // Adding and changing cloud computers stays on the web; here a bot only chooses one.
+  const cloud: CloudComputerChoices | null =
+    useScreenQuery(rpcQuery("computerProvider/cloud/choices")).data ?? null;
   const meQuery = useScreenQuery(rpcQuery("me"));
   const catalogQuery = useScreenQuery(rpcQuery("models/list"));
   const credentialsQuery = useScreenQuery(rpcQuery("models/credentials"));
@@ -167,6 +178,7 @@ function BotSettings() {
     follow(setColor, (from) => from.color);
     follow(setAvatarSet, (from) => resolveBotAvatarSet(from.avatarSet));
     follow(setComputerMode, (from) => from.computerMode);
+    follow<string>(setCloudComputerId, (from) => from.cloudComputerId ?? "");
     follow(setModelKey, (from) =>
       from.modelProvider && from.modelId ? modelOptionKey(from.modelProvider, from.modelId) : "",
     );
@@ -206,6 +218,30 @@ function BotSettings() {
     key: level,
     label: thinkingLevelLabel(level),
   }));
+
+  // What a bot in this space can run on besides its default; empty when there is no choice.
+  const cloudComputers = cloud?.computers ?? [];
+  const defaultName = cloud?.defaultName;
+  const cloudChoices: MenuPickerChoice[] = [
+    { key: "", label: defaultName ? t`Default (${defaultName})` : t`Default` },
+    ...cloudComputers.map((computer) => ({
+      key: computer.id,
+      label: computer.name || t`Cloud computer`,
+    })),
+  ];
+  // A choice that was deleted reads as the default; a Private Computer is never a cloud computer.
+  const chosenCloud =
+    computerMode === "team" && cloudComputers.some((computer) => computer.id === cloudComputerId)
+      ? cloudComputerId
+      : null;
+  const savedCloud = cloudComputers.some((computer) => computer.id === bot?.cloudComputerId)
+    ? (bot?.cloudComputerId ?? null)
+    : null;
+  const cloudChanged =
+    bot != null &&
+    computerMode === "team" &&
+    cloudComputers.length > 0 &&
+    chosenCloud !== savedCloud;
 
   useEffect(() => {
     if (focus === "model") setAdvancedOpen(true);
@@ -362,13 +398,24 @@ function BotSettings() {
           : null;
       }
       if (autoSpeak !== bot.autoSpeak) update.autoSpeak = autoSpeak;
-      if (computerMode !== bot.computerMode) {
+      if (computerMode !== bot.computerMode || cloudChanged) {
         await send(
           "bots/setComputer",
-          { botId, mode: computerMode },
+          {
+            botId,
+            mode: computerMode,
+            ...(cloudChanged ? { cloudComputerId: chosenCloud } : {}),
+          },
           { timeoutMs: COMPUTER_LIFECYCLE_TIMEOUT_MS },
         );
-        reads.patch({ computerMode });
+        // A Private Computer is never on a cloud computer, so the server clears the choice.
+        const nextCloud =
+          computerMode === "team"
+            ? cloudChanged
+              ? chosenCloud
+              : (bot.cloudComputerId ?? null)
+            : null;
+        reads.patch({ computerMode, cloudComputerId: nextCloud });
       }
       // Use key presence so clearing description to "" still persists.
       if (Object.keys(update).length > 1) {
@@ -412,6 +459,7 @@ function BotSettings() {
       color !== bot.color ||
       avatarSet !== resolveBotAvatarSet(bot.avatarSet) ||
       computerMode !== bot.computerMode ||
+      cloudChanged ||
       autoSpeak !== bot.autoSpeak ||
       (selectedModel?.provider ?? null) !== (bot.modelProvider ?? null) ||
       (selectedModel?.modelId ?? null) !== (bot.modelId ?? null) ||
@@ -588,6 +636,14 @@ function BotSettings() {
                 value={computerMode === "dedicated"}
                 onChange={(value) => setComputerMode(value ? "dedicated" : "team")}
               />
+              {computerMode === "team" && cloudComputers.length > 0 ? (
+                <MenuPicker
+                  choices={cloudChoices}
+                  label={t`Runs on`}
+                  onChange={setCloudComputerId}
+                  value={chosenCloud ?? ""}
+                />
+              ) : null}
               {computerMaintenanceRows}
               {computerHomeVersionRows}
             </SettingsGroup>

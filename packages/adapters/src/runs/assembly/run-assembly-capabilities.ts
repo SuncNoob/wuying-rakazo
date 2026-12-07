@@ -12,6 +12,7 @@ import {
   messagingDmSurfaceNote,
   nonOwnerChatPrivacyBlock,
 } from "@rakazo/core";
+import { sandboxCommandTimeoutMs } from "@rakazo/core/node/sandbox-command";
 import { mayBeChannelMessage, parseComputerMode } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import { createApprovedEffectReplayQueue } from "../../approvals/approval-effect.js";
@@ -26,9 +27,14 @@ import {
   waitForRunComputerLease,
 } from "../../computers/computer-lifecycle.js";
 import { resolveComputerRunModel } from "../../computers/computer-model-settings.js";
-import { checkpointRunComputerWorkspace } from "../../computers/computer-workspace.js";
+import {
+  checkpointRunComputerWorkspace,
+  providerKeepsHome,
+} from "../../computers/computer-workspace.js";
 import { sandboxKindCapabilities } from "../../computers/sandbox/sandbox-kind-capabilities.js";
+import { teamBotWorkspaceDirectory } from "../../computers/screens/computer-support.js";
 import { teamWorkspaceInstruction } from "../../computers/screens/computer-support.prompt.js";
+import { imageToolForReferences, videoToolForModels } from "../../media/media-generation-tools.js";
 import type { RunMediaSources } from "../../media/media-sources.js";
 import { approvedModelCreditOffering } from "../../model-credits/offerings.js";
 import { resolveDeploymentModel } from "../../models/deployment-model.js";
@@ -47,6 +53,7 @@ import { backOffRoutineAfterAccountError } from "../../routines/routine-backoff.
 import { pauseRoutineAfterRepeatedFailures } from "../../routines/routine-failure-pause.js";
 import { ROUTINE_MCP_EVENT_NOTE_START } from "../../routines/routine-watch.prompt.js";
 import { filterStrategicInitiativeTools } from "../../routines/strategic-initiative.js";
+import { deploymentDisabledBuiltinTools } from "../../server/deployment-trim.js";
 import {
   createEarlierFileQueue,
   listCurrentTurnFiles,
@@ -72,6 +79,7 @@ import {
   unavailableBuiltinToolReasons,
 } from "../tools/run-tool-selection.js";
 import { historyMyChatsAllowed } from "../tools/run-tools-memory.js";
+import { speechToolOptions } from "../tools/run-tools-speech.js";
 import type { UserComputerState } from "../tools/run-tools-user-computer.js";
 import { USER_COMPUTER_SHELL_TOOL, userComputerOwner } from "../tools/run-tools-user-computer.js";
 import {
@@ -93,6 +101,7 @@ import {
   hostComputerInstruction,
   PRIVATE_WORKSPACE_INSTRUCTION,
   persistentComputerInstruction,
+  unansweredHostInstruction,
 } from "./run-instructions.prompt.js";
 import { runReplyMode } from "./run-replies.prompt.js";
 import { createRunTrustLoaders } from "./run-trust.js";
@@ -289,6 +298,24 @@ export async function prepareRunComputer(
   );
   const computerKind =
     (await deps.sandbox.provisionKind?.(storedComputer.homeKey)) ?? storedComputer.kind;
+  // Asked for now and read where the instructions are written, so looking at the computer
+  // takes no time of its own.
+  const readingHostEnvironment = sandboxKindCapabilities(computerKind).nativeShell
+    ? deps.sandbox
+        .environment?.(
+          {
+            id: storedComputer.providerRef ?? storedComputer.id,
+            botId: storedComputer.homeKey,
+            kind: computerKind,
+            providerRef: storedComputer.providerRef ?? "",
+          },
+          {
+            ...context,
+            signal: AbortSignal.any([context.signal, AbortSignal.timeout(4000)]),
+          },
+        )
+        .catch(() => undefined)
+    : undefined;
   const workspaceCheckpoint = createRunWorkspaceCheckpoint(
     async () => {
       if (!runComputer.ready) return;
@@ -296,6 +323,8 @@ export async function prepareRunComputer(
     },
     { id: storedComputer.id, kind: computerKind },
     context.signal,
+    async () =>
+      runComputer.ready !== undefined && (await providerKeepsHome(deps.sandbox, runComputer.ready)),
   );
   const pendingTurnFiles: MessageBlock[][] = [turnBlocks ?? []];
   let copyingTurnFiles = Promise.resolve();
@@ -389,6 +418,7 @@ export async function prepareRunComputer(
     earlierFiles,
     runComputer,
     computerKind,
+    readingHostEnvironment,
     workspaceCheckpoint,
     pendingTurnFiles,
     getRunComputer,
@@ -543,7 +573,10 @@ export async function resolveRunCapabilities(
     Boolean(computerModel || checkpointModelResolver);
   const graphicalToolsAllowed = graphical && acceptsImages && !heldForTakeover;
   const pageBrowserAllowed = graphical && browser.describe().capabilities.page && !heldForTakeover;
-  const disabledBuiltinTools = disabledBuiltinToolSet(bot.disabledBuiltinTools);
+  const disabledBuiltinTools = disabledBuiltinToolSet([
+    ...(bot.disabledBuiltinTools ?? []),
+    ...deploymentDisabledBuiltinTools(),
+  ]);
   const replyMode = runReplyMode(run.trigger, bot.replyMode, disabledBuiltinTools);
   const emailName = deps.inboundEmailDomain
     ? await deps.prisma.botEmailAddress.findUnique({
@@ -650,7 +683,7 @@ export async function selectRunTools(
     media: RunMediaSources;
   },
 ) {
-  const { contextStrategy, paidServices } = services;
+  const { contextStrategy, mediaGeneration, paidServices } = services;
   const { deps, run, runId } = hold;
   const { checkpointLoadError, turnCheckpoint } = parts.saved;
   const {
@@ -749,6 +782,8 @@ export async function selectRunTools(
       semanticMemoryReflects: Boolean(semanticMemory?.reflect),
       mediaImagesEnabled: Boolean(deps.artifacts && parts.media.image),
       mediaVideoEnabled: Boolean(deps.artifacts && parts.media.video),
+      // Outside chatters never spend the owner's voice provider account.
+      ...(nonOwnerChatRun ? {} : await speechToolOptions(deps.prisma, run)),
       paidServicesEnabled: Boolean(paidServices),
       cloudAgentEnabled: Boolean(cloudAgent),
       cloudAgentCleanupEnabled,
@@ -768,9 +803,13 @@ export async function selectRunTools(
       emailInbox,
       emailClaimable: Boolean(deps.inboundEmailDomain) && !emailName && run.userId === bot.userId,
       emailSend: Boolean(deps.email),
-    }).filter(
-      (tool) => tool.name !== "run_subagent" || backgroundHelpersAllowed({ trigger: run.trigger }),
-    ),
+    })
+      .filter(
+        (tool) =>
+          tool.name !== "run_subagent" || backgroundHelpersAllowed({ trigger: run.trigger }),
+      )
+      .map((tool) => videoToolForModels(tool, mediaGeneration?.videoModels))
+      .map((tool) => imageToolForReferences(tool, mediaGeneration?.imageReferences)),
     // Cross-owner agent connections only exist for chat-linked bots. The chat link is its
     // creator's, and a connected agent's messages run as them, so only their runs may
     // open, approve or use one.
@@ -882,11 +921,17 @@ export async function loadComputerInstructions(
     tools: SelectedRunTools;
   },
 ) {
-  const { deps } = hold;
   const { heldForTakeover } = hold.takeover;
   const { bot } = parts.records;
   const { context } = parts.connected;
-  const { computerKind, computerMode, graphical, runComputer, storedComputer } = parts.computer;
+  const {
+    computerKind,
+    computerMode,
+    graphical,
+    runComputer,
+    storedComputer,
+    readingHostEnvironment,
+  } = parts.computer;
   const { disabledBuiltinTools, graphicalToolsAllowed } = parts.capabilities;
   const { tools } = parts.tools;
   const baseComputerInstruction = persistentComputerInstruction({
@@ -901,25 +946,13 @@ export async function loadComputerInstructions(
     disabledBuiltinTools,
     offeredToolNames,
   );
-  const hostEnvironment = sandboxKindCapabilities(computerKind).nativeShell
-    ? await deps.sandbox
-        .environment?.(
-          {
-            id: storedComputer.providerRef ?? storedComputer.id,
-            botId: storedComputer.homeKey,
-            kind: computerKind,
-            providerRef: storedComputer.providerRef ?? "",
-          },
-          {
-            ...context,
-            signal: AbortSignal.any([context.signal, AbortSignal.timeout(2000)]),
-          },
-        )
-        .catch(() => undefined)
-    : undefined;
+  const hostEnvironment = await readingHostEnvironment;
   const hostInstruction = hostEnvironment
-    ? hostComputerInstruction(computerKind, hostEnvironment)
-    : undefined;
+    ? hostComputerInstruction(computerKind, hostEnvironment, {
+        workspace: computerMode === "team" ? teamBotWorkspaceDirectory(bot.id).split("/") : [],
+        commandMinutes: Math.round(sandboxCommandTimeoutMs() / 60_000),
+      })
+    : unansweredHostInstruction(computerKind);
   const computerInstruction = [
     COMPUTER_USE_INSTRUCTION,
     hostInstruction

@@ -29,6 +29,7 @@ export function ShellSidePanel({
   refreshGroupThread,
   computerOpen,
   computerPanel,
+  onCloudComputerChosen,
   routineList,
   routineEditorProps,
   openBot,
@@ -52,6 +53,8 @@ export function ShellSidePanel({
   refreshGroupThread: (groupId: string) => Promise<ThreadSnapshot>;
   computerOpen: boolean;
   computerPanel: ReactNode;
+  /** A bot's cloud computer was chosen here, so its screen may start the machine. */
+  onCloudComputerChosen: (botId: string) => void;
   routineList: Omit<ComponentProps<typeof RoutineList>, "preview">;
   routineEditorProps: ComponentProps<typeof RoutineEditor> | null;
   openBot: (botId: string) => void;
@@ -158,6 +161,16 @@ export function ShellSidePanel({
               computer={computerPanel}
               routines={routineList}
               focusModel={modelFocusRequest}
+              onChooseCloudComputer={async (cloudComputerId) => {
+                const updated = await rpc.bots.setComputer({
+                  botId: active.id,
+                  mode: "team",
+                  cloudComputerId,
+                });
+                onCloudComputerChosen(updated.id);
+                setBots((current) => current.map((bot) => (bot.id === updated.id ? updated : bot)));
+                await refreshBots().catch(() => undefined);
+              }}
               onSave={async ({ computerMode, ...patch }) => {
                 if (computerMode !== undefined && computerMode !== active.computerMode) {
                   await rpc.bots.setComputer({

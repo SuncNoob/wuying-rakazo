@@ -38,8 +38,13 @@ describe.each(computerProviderRegistry)("$id settings conformance", (descriptor)
         );
       if (field.kind === "select") expect(field.options?.length).toBeGreaterThan(0);
     }
-    const publicView = computerProviderDescriptors().find((entry) => entry.id === descriptor.id)!;
+    const { mcpEndpoint, ...publicView } = computerProviderDescriptors().find(
+      (entry) => entry.id === descriptor.id,
+    )!;
     expect(Object.keys(publicView).sort()).toEqual(["capabilities", "displayName", "fields", "id"]);
+    // Only a provider that issues tokens for its own MCP gateway names it, and never over HTTP.
+    expect(mcpEndpoint).toBe(descriptor.mcpGateway?.endpoint);
+    if (mcpEndpoint) expect(new URL(mcpEndpoint).protocol).toBe("https:");
     expect(JSON.stringify(publicView)).not.toContain("example-value");
   });
   it("rejects unknown fields and missing required input", () => {
@@ -94,9 +99,35 @@ it("returns only the options a provider's fields set, so other environment optio
     endUserId: "test-user",
     accessKeyId: "test-id",
     accessKeySecret: "test-secret",
-    mcpUrl: "https://gateway.example.com/mcp",
-    mcpToken: "test-token",
   });
   // A blank region means the provider's default, not the environment's region.
   expect(wuying).toHaveProperty("wuyingRegionId", undefined);
+});
+
+it("stops offering a retired field, and still reads it from a connection saved with it", () => {
+  const wuying = computerProviderDescriptor("wuying");
+  const connection = {
+    desktopId: "ecd-test",
+    endUserId: "test-user",
+    accessKeyId: "test-id",
+    accessKeySecret: "test-secret",
+  };
+  expect(wuying.fields.map((field) => field.key)).toEqual([
+    "desktopId",
+    "endUserId",
+    "regionId",
+    "accessKeyId",
+    "accessKeySecret",
+  ]);
+  // Saved before Wuying's own gateway and issued tokens: it keeps the gateway it named.
+  const earlier = { mcpUrl: "https://gateway.example.com/mcp", mcpToken: "test-token" };
+  expect(wuying.verify({ ...connection, ...earlier })).toMatchObject({
+    wuyingMcpUrl: earlier.mcpUrl,
+    wuyingMcpToken: earlier.mcpToken,
+  });
+  // One saved since clears them, so it never takes the environment's gateway.
+  const saved = wuying.verify(connection);
+  expect(saved).toHaveProperty("wuyingMcpUrl", undefined);
+  expect(saved).toHaveProperty("wuyingMcpToken", undefined);
+  expect(() => wuying.verify({ ...connection, mcpUrl: "http://gateway.internal/mcp" })).toThrow();
 });

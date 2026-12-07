@@ -39,6 +39,9 @@ const APPROVAL_EXEMPT_TOOLS = new Set([
   "organize_bot",
   // The wallet owner approves every purchase in the wallet itself; a card here would ask twice.
   "request_purchase",
+  // Like spoken replies, speech uses the voice key its owner connected for exactly this.
+  "generate_speech",
+  "design_voice",
 ]);
 
 /**
@@ -302,6 +305,9 @@ export function approvalCardExpires(trigger: string): boolean {
  */
 const OWN_STATE_RESULT_TOOLS = new Set([
   "ask_user",
+  // Only report the saved file and the voice's id.
+  "design_voice",
+  "generate_speech",
   // Only confirms what the bot itself sent.
   "send_email",
   "connect_app",

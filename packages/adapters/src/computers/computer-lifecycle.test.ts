@@ -478,6 +478,111 @@ describe("computer provisioning", () => {
     }
   });
 
+  /**
+   * A Team Computer a run's workspace save left "suspending" five minutes or more ago, and one
+   * other bot's live run that began using the computer at `otherRunUsedAt`.
+   */
+  async function provisionStaleSaveClaim(otherRunUsedAt: Date, claimedAt: Date) {
+    const dataDir = await mkdtemp(path.join(tmpdir(), "rakazo-stale-save-claim-"));
+    const row = {
+      id: "computer-1",
+      homeKey: "bot-1",
+      providerRef: null as string | null,
+      kind: "cloud",
+      scope: "team",
+      state: "suspending",
+      controlLeaseId: null,
+      updatedAt: claimedAt,
+    };
+    const otherRun = {
+      id: "run-2",
+      computerUseStartedAt: otherRunUsedAt,
+      leaseExpiresAt: new Date(Date.now() + 60_000),
+    };
+    const updateMany = vi.fn(
+      async ({
+        where,
+        data,
+      }: {
+        where: Record<string, unknown>;
+        data: Record<string, unknown>;
+      }) => {
+        const matches = ["id", "state", "providerRef", "kind", "updatedAt"].every(
+          (key) => !(key in where) || where[key] === row[key as keyof typeof row],
+        );
+        // The other bot's lease is live for as long as its run keeps retrying.
+        if (!matches || "executionLeases" in where) return { count: 0 };
+        Object.assign(row, data);
+        return { count: 1 };
+      },
+    );
+    const findRun = vi.fn(
+      async ({
+        where,
+      }: {
+        where: {
+          id?: { not?: string };
+          computerUseStartedAt?: { lte?: Date };
+          leaseExpiresAt?: { gt?: Date };
+        };
+      }) => {
+        const usedBy = where.computerUseStartedAt?.lte;
+        const live = where.leaseExpiresAt?.gt;
+        return where.id?.not !== otherRun.id &&
+          (!usedBy || otherRun.computerUseStartedAt <= usedBy) &&
+          (!live || otherRun.leaseExpiresAt > live)
+          ? { id: otherRun.id }
+          : null;
+      },
+    );
+    const prisma = transactional({
+      computer: { findUniqueOrThrow: vi.fn(async () => ({ ...row })), updateMany },
+      run: { findFirst: findRun },
+    });
+    const setTimeoutReal = globalThis.setTimeout;
+    vi.stubGlobal("setTimeout", ((fn: (...args: never[]) => void, _ms?: number, ...args: never[]) =>
+      setTimeoutReal(fn, 0, ...args)) as unknown as typeof setTimeout);
+    try {
+      await provisionComputer(
+        {
+          prisma,
+          sandbox: new FakeSandboxProvider(),
+          home: new LocalAgentHomeStore(dataDir),
+          jobs: jobQueue(),
+          events: {} as ThreadEvents,
+          dataDir,
+        },
+        "computer-1",
+        { ...context, runId: "run-1", screenLeaseId: "run-1:3" },
+      );
+      return { row, updateMany };
+    } finally {
+      vi.unstubAllGlobals();
+      await rm(dataDir, { recursive: true, force: true });
+    }
+  }
+
+  it("reclaims a save claim left behind while another bot's run keeps retrying", async () => {
+    const claimedAt = new Date(Date.now() - 6 * 60_000);
+    // The other run came to the computer after the claim: it waits on it and cannot hold it.
+    const { row, updateMany } = await provisionStaleSaveClaim(
+      new Date(claimedAt.getTime() + 60_000),
+      claimedAt,
+    );
+    expect(updateMany.mock.calls[0]?.[0].where).toMatchObject({
+      state: "suspending",
+      updatedAt: claimedAt,
+    });
+    expect(row.state).toBe("running");
+  });
+
+  it("leaves a suspending claim to the live run that was using the computer before it", async () => {
+    const claimedAt = new Date(Date.now() - 6 * 60_000);
+    await expect(
+      provisionStaleSaveClaim(new Date(claimedAt.getTime() - 60_000), claimedAt),
+    ).rejects.toBeInstanceOf(ComputerBusyError);
+  });
+
   it("does not reclaim a suspending claim that ages past the TTL during the wait", async () => {
     const nowMs = Date.parse("2024-06-01T12:00:00.000Z");
     const ttlMs = 5 * 60_000;

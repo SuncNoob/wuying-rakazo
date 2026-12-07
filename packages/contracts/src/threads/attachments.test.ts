@@ -74,8 +74,8 @@ describe("attachment contracts", () => {
       }),
     ).toMatchObject({ kind: "file", mimeType });
   });
-  it("rejects unknown archive types", () => {
-    expect(isAllowedAttachmentMimeType("application/x-tar")).toBe(false);
+  it("stores other archives as files without treating them as archives it can open", () => {
+    expect(isAllowedAttachmentMimeType("application/x-tar")).toBe(true);
     expect(isAttachmentArchiveMimeType("application/x-tar")).toBe(false);
     expect(isAttachmentArchiveMimeType("application/pdf")).toBe(false);
   });

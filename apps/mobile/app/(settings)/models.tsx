@@ -196,7 +196,7 @@ export default function Models() {
       all.push({ id: OPENAI_COMPATIBLE_PROVIDER_ID, name: preset.name, baseUrl: preset.baseUrl });
     return popularModelProvidersFirst(
       all,
-      (provider) => provider.id,
+      (provider) => (provider.baseUrl ? "" : provider.id),
       (provider) => provider.name,
     );
   })();

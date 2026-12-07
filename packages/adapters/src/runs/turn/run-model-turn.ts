@@ -27,8 +27,14 @@ import { followUpsOffered, offeredFleetTools } from "../tools/run-tool-selection
 import { applyTool } from "../tools/run-tools.js";
 import { consumeRunEvents } from "./run-turn.js";
 import { claimRunSteering } from "./run-turn-images.js";
-import { appendToolCompletionAudit, toolCompletionOutcome } from "./tool-completion-audit.js";
+import {
+  appendToolCompletionAudit,
+  toolCompletionOutcome,
+  toolFailureLine,
+} from "./tool-completion-audit.js";
+import { trackToolFailure } from "./tool-failure-streak.js";
 import { toolResultFingerprint } from "./tool-loop.js";
+import { toolResultError } from "./tool-result-error.js";
 import { keepToolStepResult } from "./tool-step-calls.js";
 
 export async function runModelTurn(
@@ -70,6 +76,7 @@ export async function runModelTurn(
     });
     if (await consumeRunEvents(ctx, runtimeEvents)) return;
     if (await interruptedByShutdown()) return;
+    if (state.repeatedToolFailure) throw state.repeatedToolFailure;
     await completeRun(ctx);
   } catch (turnError) {
     if (await interruptedByShutdown()) return;
@@ -355,6 +362,20 @@ function modelTurnRequest(
       if (!completion.paused) effects.pendingTurnCheckpoints.delete(completion.executionId);
       const outcome = toolCompletionOutcome(completion);
       if (outcome) state.reply.toolOutcomes.set(completion.executionId, outcome);
+      const failure = toolFailureLine(completion, runSecrets);
+      if (failure) state.reply.toolFailures.set(completion.executionId, failure);
+      if (!completion.paused) {
+        // A command that ran and exited non-zero has a failure line too, but the tool worked.
+        const failed =
+          completion.error !== undefined || toolResultError(completion.result) !== undefined;
+        state.repeatedToolFailure ??= trackToolFailure(
+          runId,
+          completion.name,
+          failed ? (failure ?? "failed") : undefined,
+        );
+        // The model must not call the tool again while the run is failed.
+        if (state.repeatedToolFailure) ctx.runtimeAbortController.abort();
+      }
       keepToolStepResult(state.reply, completion, runSecrets);
       const audited = appendToolCompletionAudit(
         deps,

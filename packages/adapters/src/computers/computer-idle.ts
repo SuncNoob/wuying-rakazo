@@ -33,7 +33,11 @@ import { activeCodingAgent } from "../cloud-agents/coding-agent-activity.js";
 import { HomeSaveConflictError } from "../storage/home-object-store.js";
 import { diskUpdate, measureComputerDisk } from "./computer-disk.js";
 import { EXECUTION_LEASE_MS, screenLeaseIdForRun, toComputerRef } from "./computer-lifecycle.js";
-import { checkpointComputerWorkspace } from "./computer-workspace.js";
+import {
+  checkpointComputerWorkspace,
+  providerKeepsHome,
+  WorkspaceSaveTimedOutError,
+} from "./computer-workspace.js";
 import { sandboxAllowanceUsedUp } from "./sandbox/sandbox-allowance.js";
 import { isSandboxDamagedError, isSandboxGoneError } from "./sandbox/sandbox-errors.js";
 import { sandboxKindCapabilities, sandboxKindsWhere } from "./sandbox/sandbox-kind-capabilities.js";
@@ -371,13 +375,19 @@ export function computerIdleSleepEnabled(): boolean {
   return process.env.SANDBOX_IDLE_MS?.trim() !== "0";
 }
 
+/** A computer's own idle setting wins; without one it follows the server's. */
+export function computerSleepsWhenIdle(computer: { idleSleep?: boolean | null }): boolean {
+  return computer.idleSleep ?? computerIdleSleepEnabled();
+}
+
 export function scheduleComputerSleep(
   jobs: JobPublisher,
   computerId: string,
   notAfter?: Date,
   notBefore?: Date,
 ): void {
-  if (!computerId || !computerIdleSleepEnabled()) return;
+  // The job itself checks the computer's own setting, which may differ from the server's.
+  if (!computerId) return;
   const idleAt = Date.now() + sandboxIdleMs();
   const at = Math.max(
     notAfter ? Math.min(idleAt, notAfter.getTime()) : idleAt,
@@ -442,9 +452,10 @@ export async function sleepComputerIfIdle(
   },
   computerId: string,
 ): Promise<void> {
-  if (!computerIdleSleepEnabled()) return;
   let computer = await loadComputer(deps.prisma, computerId);
-  if (!computer?.providerRef || !mayNeedSleep(computer)) return;
+  if (!computer?.providerRef || !mayNeedSleep(computer) || !computerSleepsWhenIdle(computer)) {
+    return;
+  }
   // Native computers have no provisioned runtime to suspend; Electron owns their lifetime.
   if (sandboxKindCapabilities(computer.kind).runsOnUserMachine) return;
 
@@ -929,16 +940,6 @@ async function postComputerNote(
   }
 }
 
-/** Whether the provider running `computer` keeps its disk when it stops. */
-export function providerKeepsHome(
-  sandbox: SandboxProvider,
-  computer: ComputerRef,
-): Promise<boolean> {
-  return (
-    sandbox.keepsHome?.(computer) ?? Promise.resolve(sandbox.describe().capabilities.persistentHome)
-  );
-}
-
 /**
  * Keeps a held computer up. The next idle check is already scheduled: it sends the heartbeat a
  * provider outage missed, and it or the holding run recovers a gone sandbox.
@@ -996,7 +997,9 @@ export function sleepDeferReason(error: unknown): string | undefined {
               ? "saved_elsewhere"
               : error instanceof BrowserStillRunningError
                 ? "browser_running"
-                : undefined;
+                : error instanceof WorkspaceSaveTimedOutError
+                  ? "save_timed_out"
+                  : undefined;
 }
 
 /**
@@ -1013,7 +1016,6 @@ export function createIdleComputerSweeper(
   let lastRun: number | undefined;
   return async () => {
     const now = Date.now();
-    if (!computerIdleSleepEnabled()) return;
     if (lastRun !== undefined && now - lastRun < intervalMs) return;
     lastRun = now;
     const abandonedBefore = new Date(now - ABANDONED_SUSPEND_CLAIM_MS);
@@ -1021,7 +1023,18 @@ export function createIdleComputerSweeper(
       where: {
         providerRef: { not: null },
         kind: { notIn: sandboxKindsWhere((capabilities) => capabilities.runsOnUserMachine) },
-        OR: [{ state: "running" }, { state: "suspending", updatedAt: { lte: abandonedBefore } }],
+        AND: [
+          {
+            OR: [
+              { state: "running" },
+              { state: "suspending", updatedAt: { lte: abandonedBefore } },
+            ],
+          },
+          // Computers that stay on, by their own setting or the server's, are not checked.
+          computerIdleSleepEnabled()
+            ? { OR: [{ idleSleep: null }, { idleSleep: true }] }
+            : { idleSleep: true },
+        ],
       },
       select: { id: true },
     });
@@ -1058,6 +1071,7 @@ function loadComputer(prisma: PrismaClient, computerId: string) {
       runningSince: true,
       homeRevisionAt: true,
       updatedAt: true,
+      idleSleep: true,
     },
   });
 }

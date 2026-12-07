@@ -4,6 +4,7 @@ import type {
   ConnectorRoute,
   ConnectorTool,
 } from "@rakazo/adapter-kit";
+import { Errors as jsonSchemaErrors } from "typebox/schema";
 import { z } from "zod";
 import { catalogIdForRoute } from "../approvals/approval-effect.js";
 import type { CatalogNameGroup } from "./lazy-tool-catalog.tool-definition.js";
@@ -16,6 +17,7 @@ import {
   MAX_GROUP_LENGTH,
   MAX_QUERY_LENGTH,
   MAX_TOOL_ID_LENGTH,
+  NAME_LISTING_MAX_BYTES,
   TOOL_SEARCH_LIMIT,
 } from "./lazy-tool-catalog.tool-definition.js";
 
@@ -144,7 +146,7 @@ export function searchCatalog(
       }
       const group = scoped[0]!.group;
       const names = listNames(scoped);
-      if (!fitsNameIndexBudget([{ group, names }])) {
+      if (!fitsNameIndexBudget([{ group, names }], NAME_LISTING_MAX_BYTES)) {
         return {
           group,
           count: names.length,
@@ -154,7 +156,7 @@ export function searchCatalog(
       return { group, names };
     }
     const grouped = groupedNames(scoped);
-    if (!fitsNameIndexBudget(grouped)) {
+    if (!fitsNameIndexBudget(grouped, NAME_LISTING_MAX_BYTES)) {
       return {
         groups: grouped.map(({ group, names }) => ({ group, count: names.length })),
         hint: "Pass group to list names in one source.",
@@ -342,7 +344,22 @@ export function parseConnectorToolArgs(
       "Tool schema is unsupported: patternProperties with additionalProperties false",
     );
   }
-  const schema = z.fromJSONSchema(hoistPointerRefs(inputSchema) as never);
+  let schema: z.ZodType;
+  try {
+    schema = z.fromJSONSchema(hoistPointerRefs(inputSchema) as never);
+  } catch {
+    // Zod has no `not`, `if`/`then`/`else`, `unevaluated*` or `dependent*`; TypeBox checks
+    // the full draft and fails closed on refs it cannot resolve. Valid args pass unchanged.
+    const [valid, errors] = jsonSchemaErrors(inputSchema as never, args);
+    if (!valid) {
+      const lines = errors.map(
+        (error) =>
+          `✖ ${error.message}${error.instancePath ? `\n  → at ${error.instancePath.slice(1).replaceAll("/", ".")}` : ""}`,
+      );
+      throw new Error(`Tool arguments are invalid: ${lines.join("\n")}`);
+    }
+    return args;
+  }
   const parsed = schema.safeParse(args);
   if (!parsed.success) {
     throw new Error(`Tool arguments are invalid: ${z.prettifyError(parsed.error)}`);

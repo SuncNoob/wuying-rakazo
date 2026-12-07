@@ -1,6 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { NavLink } from "@rakazo/contracts";
-import { ANDROID_APP_STORE_URL, IOS_APP_STORE_URL } from "@rakazo/contracts";
 import {
   AppMarkStack,
   Button,
@@ -23,7 +22,6 @@ import {
   Plus,
   ScrollText,
   Settings,
-  Smartphone,
   SquareKanban,
   UserPlus,
   UserRound,
@@ -31,6 +29,7 @@ import {
 import { useLayoutEffect, useRef, useState } from "react";
 import { useSidebarUpdate } from "../../../components/DesktopUpdates";
 import { IconTooltip } from "../../../components/IconTooltip";
+import { getActiveUiLocale } from "../../../lib/locale/i18n";
 import type { Organization } from "../../../lib/spaces/organizations";
 
 type Props = {
@@ -54,6 +53,8 @@ type Props = {
   usage?: string | null;
   onUsage?: () => void;
   onInvite?: () => void;
+  /** The operator hides the documentation link on this deployment. */
+  docsHidden?: boolean;
   onLogOut: () => void;
   signingOut: boolean;
   logOutError: string | null;
@@ -62,6 +63,9 @@ type Props = {
   onSwitchOrganization?: (organization: Organization) => void;
   onCreateOrganization?: () => void;
 };
+
+/** This edition's own docs: the quick start, or the Chinese index for a Chinese reader. */
+const DOCS = "https://github.com/SuncNoob/wuying-rakazo/blob/main/docs";
 
 // Marks are 24px wide, overlap by 2px, and need 2px for the outer ring.
 export function sidebarMarkCount(availableWidth: number) {
@@ -88,6 +92,7 @@ export function SidebarFooter({
   usage,
   onUsage,
   onInvite,
+  docsHidden,
   onLogOut,
   signingOut,
   logOutError,
@@ -257,17 +262,6 @@ export function SidebarFooter({
               </Button>
             ))}
             <div className="my-1 border-t border-border" />
-            <a
-              className={`${buttonVariants({ variant: "ghost", size: "lg" })} w-full justify-start gap-2.5 font-normal`}
-              href={
-                /Android/i.test(navigator.userAgent) ? ANDROID_APP_STORE_URL : IOS_APP_STORE_URL
-              }
-              target="_blank"
-              rel="noreferrer"
-            >
-              <Smartphone className="text-muted-foreground" strokeWidth={1.75} />
-              <Trans>Get the mobile app</Trans>
-            </a>
             {onInvite ? (
               <Button
                 variant="ghost"
@@ -279,15 +273,17 @@ export function SidebarFooter({
                 <Trans>Invite friends</Trans>
               </Button>
             ) : null}
-            <a
-              className={`${buttonVariants({ variant: "ghost", size: "lg" })} w-full justify-start gap-2.5 font-normal`}
-              href="https://github.com/elie222/rakazo/blob/main/docs/self-host.md"
-              target="_blank"
-              rel="noreferrer"
-            >
-              <BookOpen className="text-muted-foreground" strokeWidth={1.75} />
-              <Trans>Docs</Trans>
-            </a>
+            {docsHidden ? null : (
+              <a
+                className={`${buttonVariants({ variant: "ghost", size: "lg" })} w-full justify-start gap-2.5 font-normal`}
+                href={`${DOCS}/${getActiveUiLocale().startsWith("zh") ? "zh-CN/README.md" : "rakazo-com-cn.md"}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <BookOpen className="text-muted-foreground" strokeWidth={1.75} />
+                <Trans>Docs</Trans>
+              </a>
+            )}
             <div className="my-1 border-t border-border" />
             <Button
               variant="ghost"

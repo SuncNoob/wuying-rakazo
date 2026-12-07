@@ -1,11 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { ComputerProviderSettings as Settings } from "@rakazo/contracts";
-import { Button, Field, FieldLabel, Input, OptionSelect } from "@rakazo/ui-web";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@rakazo/ui-web/components/ui/collapsible";
+import { Button, Field, FieldDescription, FieldLabel, Input, OptionSelect } from "@rakazo/ui-web";
+import { CircleHelp } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 import type { RpcClient } from "../../lib/query/rpc";
@@ -21,7 +17,7 @@ function settingsApi(client: RpcClient, scope: "deployment" | "account") {
 }
 
 // Field labels come from the server in English; translate the ones the registry uses.
-function useFieldLabel() {
+export function useFieldLabel() {
   const { t } = useLingui();
   const labels: Record<string, string> = {
     accessKeyId: t`Access key ID`,
@@ -33,8 +29,6 @@ function useFieldLabel() {
     desktopId: t`Desktop ID`,
     endUserId: t`End user ID`,
     environmentId: t`Environment ID`,
-    mcpToken: t`Gateway token`,
-    mcpUrl: t`Gateway URL`,
     org: t`Organization`,
     region: t`Region`,
     regionId: t`Region`,
@@ -43,7 +37,28 @@ function useFieldLabel() {
     target: t`Target`,
     template: t`Template`,
   };
-  return (field: { key: string; label: string }) => labels[field.key] ?? field.label;
+  // Wuying's own words, as its console and client use them.
+  const providerLabels: Record<string, string> = {
+    "wuying.desktopId": t`Wuying instance ID`,
+    "wuying.endUserId": t`Convenience account ID`,
+    "wuying.accessKeyId": t`Alibaba Cloud or RAM AccessKey ID`,
+    "wuying.accessKeySecret": t`Alibaba Cloud or RAM AccessKey secret`,
+  };
+  return (field: { key: string; label: string }, provider?: string) =>
+    providerLabels[`${provider}.${field.key}`] ?? labels[field.key] ?? field.label;
+}
+
+/** Where to find a setting's value, shown when the person asks for it. */
+export function useFieldHelp() {
+  const { t } = useLingui();
+  const help: Record<string, string> = {
+    "wuying.desktopId": t`The cloud computer's ID, starting with ecd-. It is in the cloud computer list of the Wuying console (ecd.console.aliyun.com).`,
+    "wuying.endUserId": t`The convenience account the cloud computer is assigned to: the user name you sign in to the Wuying client with. The console shows it on the cloud computer. The live screen signs in as this account.`,
+    "wuying.regionId": t`Where the cloud computer is, such as cn-hangzhou or cn-shanghai; the console shows it. Leave it empty for cn-hangzhou.`,
+    "wuying.accessKeyId": t`An AccessKey that can start, stop and sign in to the cloud computer, and issue the token bots reach it with. Better than your main account's: a RAM user's, created in the RAM console (ram.console.aliyun.com) and allowed only ecd:DescribeDesktops, ecd:StartDesktops, ecd:StopDesktops, ecd:GetAuthCode, ecd:GetLatestThirdAppAccessToken and ecd:CreateThirdAppAccessToken.`,
+    "wuying.accessKeySecret": t`Shown once, when the AccessKey is created. It is saved encrypted and never shown here again.`,
+  };
+  return (field: { key: string }, provider?: string) => help[`${provider}.${field.key}`];
 }
 
 function draftFrom(settings: Settings): Draft {
@@ -59,6 +74,7 @@ export function ComputerProviderSettings({
 }) {
   const { t } = useLingui();
   const fieldLabel = useFieldLabel();
+  const fieldHelp = useFieldHelp();
   const selectId = useId();
   const [settings, setSettings] = useState<Settings | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -170,7 +186,7 @@ export function ComputerProviderSettings({
                 return field.kind === "select" ? (
                   <Field key={field.key}>
                     <FieldLabel htmlFor={`${selectId}-${field.key}`}>
-                      {fieldLabel(field)}
+                      {fieldLabel(field, draft.provider)}
                     </FieldLabel>
                     <OptionSelect
                       id={`${selectId}-${field.key}`}
@@ -187,7 +203,8 @@ export function ComputerProviderSettings({
                 ) : (
                   <TextField
                     key={field.key}
-                    label={fieldLabel(field)}
+                    label={fieldLabel(field, draft.provider)}
+                    help={fieldHelp(field, draft.provider)}
                     value={draft.values[field.key] ?? ""}
                     onChange={change}
                     required={field.required && !saved}
@@ -232,23 +249,13 @@ export function ComputerProviderSettings({
           {saved ? <SuccessPop label={t`Saved`} /> : null}
         </div>
       </form>
-      {scope === "deployment" &&
-      settings.providers.some((provider) => provider.capabilities.perAccount) ? (
-        <Collapsible className="mt-4">
-          <CollapsibleTrigger className="text-body-sm text-muted-foreground">
-            <Trans>My computers</Trans>
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <ComputerProviderSettings scope="account" />
-          </CollapsibleContent>
-        </Collapsible>
-      ) : null}
     </>
   );
 }
 
-function TextField({
+export function TextField({
   label,
+  help,
   value,
   onChange,
   placeholder,
@@ -257,6 +264,8 @@ function TextField({
   type = "text",
 }: {
   label: string;
+  /** Where to find the value; folded away until asked for. */
+  help?: string;
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
@@ -264,10 +273,27 @@ function TextField({
   secret?: boolean;
   type?: "text" | "url";
 }) {
+  const { t } = useLingui();
   const id = useId();
+  const helpId = useId();
+  const [helpOpen, setHelpOpen] = useState(false);
   return (
     <Field>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <div className="flex items-center gap-1">
+        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        {help ? (
+          <button
+            type="button"
+            aria-label={t`About ${label}`}
+            aria-expanded={helpOpen}
+            aria-controls={helpId}
+            onClick={() => setHelpOpen(!helpOpen)}
+            className="-my-1 inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-expanded:text-foreground"
+          >
+            <CircleHelp aria-hidden="true" size={14} />
+          </button>
+        ) : null}
+      </div>
       <Input
         id={id}
         type={secret ? "password" : type}
@@ -276,8 +302,14 @@ function TextField({
         value={value}
         placeholder={placeholder}
         required={required}
+        aria-describedby={help && helpOpen ? helpId : undefined}
         onChange={(event) => onChange(event.target.value)}
       />
+      {help ? (
+        <FieldDescription id={helpId} hidden={!helpOpen} className="text-body-sm">
+          {help}
+        </FieldDescription>
+      ) : null}
     </Field>
   );
 }

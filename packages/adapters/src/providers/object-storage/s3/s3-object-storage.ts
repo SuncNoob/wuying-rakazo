@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Agent as HttpAgent } from "node:http";
 import { Agent as HttpsAgent } from "node:https";
 import type { Socket } from "node:net";
@@ -289,19 +290,27 @@ export class S3ObjectStorage implements ObjectStorage {
   async delete(keys: readonly string[]): Promise<void> {
     const { sdk, client } = await this.connect();
     for (let start = 0; start < keys.length; start += DELETE_BATCH) {
-      const { Errors } = await this.send(
-        client.send(
-          new sdk.DeleteObjectsCommand({
-            Bucket: this.config.bucket,
-            Delete: {
-              Quiet: true,
-              Objects: keys
-                .slice(start, start + DELETE_BATCH)
-                .map((key) => ({ Key: this.key(key) })),
-            },
-          }),
-        ),
+      const command = new sdk.DeleteObjectsCommand({
+        Bucket: this.config.bucket,
+        Delete: {
+          Quiet: true,
+          Objects: keys.slice(start, start + DELETE_BATCH).map((key) => ({ Key: this.key(key) })),
+        },
+      });
+      // Some S3-compatible services refuse a batch delete without Content-MD5, which the SDK
+      // no longer sends. Added before signing, so the signature covers it.
+      command.middlewareStack.add(
+        (next) => (args) => {
+          const { headers, body } = args.request as { headers?: unknown; body?: unknown };
+          if (headers && (typeof body === "string" || body instanceof Uint8Array))
+            (headers as Record<string, string>)["content-md5"] = createHash("md5")
+              .update(body)
+              .digest("base64");
+          return next(args);
+        },
+        { step: "build", name: "batchDeleteContentMd5" },
       );
+      const { Errors } = await this.send(client.send(command));
       if (Errors?.length) {
         const failure = new Error(`Object storage could not delete ${Errors.length} objects`);
         // Throttling or a server error on every failed object is an outage too; one refusal

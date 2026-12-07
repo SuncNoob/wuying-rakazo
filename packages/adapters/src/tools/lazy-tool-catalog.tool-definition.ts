@@ -2,7 +2,11 @@ import type { ConnectorTool } from "@rakazo/adapter-kit";
 
 export const TOOL_SEARCH_LIMIT = 10;
 export const NAME_INDEX_MAX_NAMES = 200;
+/** The index rides in the search tool's description, so it costs tokens on every turn. */
 export const NAME_INDEX_MAX_BYTES = 2_048;
+/** A listing the model asked for is paid once. Without room for a large source's names, the
+ * model can only find them ten search hits at a time. */
+export const NAME_LISTING_MAX_BYTES = 16_384;
 export const MAX_QUERY_LENGTH = 200;
 export const MAX_GROUP_LENGTH = 200;
 export const MAX_TOOL_ID_LENGTH = 500;
@@ -94,10 +98,13 @@ export function formatNameIndexText(groups: CatalogNameGroup[]): string {
   return groups.map(({ group, names }) => `${group}:\n  ${names.join(", ")}`).join("\n");
 }
 
-export function fitsNameIndexBudget(groups: CatalogNameGroup[]): boolean {
+export function fitsNameIndexBudget(
+  groups: CatalogNameGroup[],
+  maxBytes = NAME_INDEX_MAX_BYTES,
+): boolean {
   const nameCount = groups.reduce((total, group) => total + group.names.length, 0);
   if (nameCount > NAME_INDEX_MAX_NAMES) return false;
-  return Buffer.byteLength(formatNameIndexText(groups), "utf8") <= NAME_INDEX_MAX_BYTES;
+  return Buffer.byteLength(formatNameIndexText(groups), "utf8") <= maxBytes;
 }
 
 /** Overflowing sources still appear by name and count, with names for those that fit. */

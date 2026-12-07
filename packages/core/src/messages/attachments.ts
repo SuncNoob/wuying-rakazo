@@ -2,6 +2,7 @@ import type { AttachmentMimeType, HistoryToolStep, MessageBlock } from "@rakazo/
 import {
   AGENT_IMPORT_ASK_ACTION_ID,
   ATTACHMENT_COUNT_CEILING,
+  ATTACHMENT_GENERIC_MIME_TYPE,
   ATTACHMENT_MAX_BYTES,
   attachmentSizeLabel,
   isAllowedAttachmentMimeType,
@@ -363,8 +364,16 @@ const EXTENSION_MIME_TYPES: Record<string, AttachmentMimeType> = {
   ".htm": "text/html",
   ".json": "application/json",
   ".zip": "application/zip",
-  ".rar": "application/vnd.rar",
+  ".doc": "application/msword",
+  ".ppt": "application/vnd.ms-powerpoint",
+  ".rtf": "application/rtf",
+  ".xml": "application/xml",
+  ".tar": "application/x-tar",
+  ".gz": "application/gzip",
+  ".tgz": "application/gzip",
   ".7z": "application/x-7z-compressed",
+  ".rar": "application/vnd.rar",
+  ".webm": "video/webm",
 };
 
 const MIME_TYPE_EXTENSIONS: Record<AttachmentMimeType, string> = {
@@ -393,8 +402,17 @@ const MIME_TYPE_EXTENSIONS: Record<AttachmentMimeType, string> = {
   "text/html": ".html",
   "application/json": ".json",
   "application/zip": ".zip",
-  "application/vnd.rar": ".rar",
+  "application/msword": ".doc",
+  "application/vnd.ms-powerpoint": ".ppt",
+  "application/rtf": ".rtf",
+  "application/xml": ".xml",
+  "application/x-tar": ".tar",
+  "application/gzip": ".gz",
   "application/x-7z-compressed": ".7z",
+  "application/vnd.rar": ".rar",
+  "video/webm": ".webm",
+  // A file of any other format keeps the extension in its own name.
+  "application/octet-stream": "",
 };
 
 /** Short file-type badge, as a file's extension reads ("TXT", "MD", "PDF"). */
@@ -405,10 +423,11 @@ export function artifactTypeLabel(mimeType: string): string {
   return (slash === -1 ? mimeType : mimeType.slice(slash + 1)).toUpperCase().slice(0, 6);
 }
 
-export function inferAttachmentMimeType(
-  name: string,
-  reportedType?: string,
-): AttachmentMimeType | null {
+/**
+ * The type a file is stored under. Every file is accepted: one whose format has no entry here
+ * is stored as a generic file.
+ */
+export function inferAttachmentMimeType(name: string, reportedType?: string): AttachmentMimeType {
   const archiveAliases: Record<string, AttachmentMimeType> = {
     "application/x-zip-compressed": "application/zip",
     "application/x-zip": "application/zip",
@@ -441,12 +460,23 @@ export function inferAttachmentMimeType(
   if (extensionType === "text/csv" && reportedType === "application/vnd.ms-excel") {
     return extensionType;
   }
-  if (reportedType && isAllowedAttachmentMimeType(reportedType)) return reportedType;
-  return extensionType ?? null;
+  // The generic type says nothing, so a known extension wins over it.
+  if (
+    reportedType &&
+    reportedType !== ATTACHMENT_GENERIC_MIME_TYPE &&
+    isAllowedAttachmentMimeType(reportedType)
+  )
+    return reportedType;
+  return extensionType ?? ATTACHMENT_GENERIC_MIME_TYPE;
 }
 
-export function attachmentExtensionForMimeType(mimeType: string): string {
-  return isAllowedAttachmentMimeType(mimeType) ? MIME_TYPE_EXTENSIONS[mimeType] : "";
+/**
+ * The extension a stored file is written with. A generic file has none of its own, so it keeps
+ * the one in its name when that is given.
+ */
+export function attachmentExtensionForMimeType(mimeType: string, name?: string): string {
+  const known = isAllowedAttachmentMimeType(mimeType) ? MIME_TYPE_EXTENSIONS[mimeType] : "";
+  return known || (name ? (/\.[A-Za-z0-9]{1,16}$/.exec(name)?.[0].toLowerCase() ?? "") : "");
 }
 
 const OFFICE_MIME_TYPES: ReadonlySet<string> = new Set([
@@ -472,6 +502,17 @@ export function attachmentStoredName(name: string, mimeType: string): string {
 /** Where a run copies an attached file in the bot's workspace; history tools report the same path. */
 export function attachmentComputerPath(artifactId: string, mimeType: string): string {
   return `attachments/${artifactId}${attachmentExtensionForMimeType(mimeType)}`;
+}
+
+/** Starts the name of an attachment an open screen sent to the desktop's Downloads folder. */
+export const ATTACHMENT_SCREEN_UPLOAD_PREFIX = "rakazo-attachment-";
+
+/**
+ * The name an attachment gets when an open screen sends it straight to the desktop, from the
+ * path a run copies it to. The prefix tells it from the person's own downloads.
+ */
+export function attachmentScreenUploadName(computerPath: string): string {
+  return `${ATTACHMENT_SCREEN_UPLOAD_PREFIX}${computerPath.split(/[\\/]/).pop()}`;
 }
 
 export function attachmentsForThread<T extends { threadKey: string }>(

@@ -22,9 +22,9 @@ import {
   assertHostCommandsAllowed,
   DesktopSandboxProvider,
 } from "../../providers/computer/desktop/desktop-sandbox.js";
-import { cancelComputerRunWork, providerKeepsHome } from "../computer-idle.js";
+import { cancelComputerRunWork } from "../computer-idle.js";
 import { computerProviderDescriptor } from "../computer-provider-registry.js";
-import { manageComputerWorkspaceDirectories } from "../computer-workspace.js";
+import { manageComputerWorkspaceDirectories, providerKeepsHome } from "../computer-workspace.js";
 import { HostComputerSandbox } from "../host/host-computer-sandbox.js";
 import { computerSignInClient } from "../sign-in/computer-sign-in.js";
 import { computerSignInToken } from "../sign-in/computer-sign-in-token.js";

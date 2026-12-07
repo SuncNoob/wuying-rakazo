@@ -41,6 +41,8 @@ export type McpServerDraft = {
   name: string;
   endpoint: string;
   secret: string;
+  /** The cloud computer whose token signs the server in, in place of a typed one. */
+  credentialComputerId: string | null;
   headerName: string;
   headerValue: string;
   oauthClientId: string;
@@ -54,6 +56,12 @@ export type McpServerDraft = {
   verbatimResults: boolean;
   envRows: EnvRow[];
 };
+
+/** A cloud computer that can sign a server in at its provider's own MCP gateway. */
+export type McpCredentialComputer = { id: string; name: string; endpoint: string };
+
+/** The choice that keeps the typed access token; never a cloud computer's id. */
+const TYPED_TOKEN = "token";
 
 /** How an env value asks Rakazo to inject the granted OAuth access token. */
 const oauthEnvReference = "{{oauth.access_token}}";
@@ -82,6 +90,7 @@ export function emptyMcpServerDraft(transport: McpTransport): McpServerDraft {
     name: "",
     endpoint: "",
     secret: "",
+    credentialComputerId: null,
     headerName: "Authorization",
     headerValue: "",
     oauthClientId: "",
@@ -113,11 +122,12 @@ export function mcpServerDraftFor(
     access,
     name: server.name,
     endpoint: server.endpoint ?? "",
+    credentialComputerId: server.credentialComputerId ?? null,
     command: server.command ?? "",
     verbatimResults: server.verbatimResults,
     headerName: server.headerKeys[0] ?? "Authorization",
     envRows: rows.length > 0 ? rows : draft.envRows,
-    advancedOpen: showOAuthClient,
+    advancedOpen: showOAuthClient || Boolean(server.credentialComputerId),
   };
 }
 
@@ -183,6 +193,10 @@ export function mcpServerConfig(draft: McpServerDraft, editing: McpServer | null
         endpoint: draft.endpoint.trim(),
         headers,
         secret: draft.secret || undefined,
+        // Left out while unchanged, so a member who could not attach it can still save the rest.
+        ...(draft.credentialComputerId !== (editing?.credentialComputerId ?? null)
+          ? { credentialComputerId: draft.credentialComputerId }
+          : {}),
         oauthClient: oauthBase,
         enabled: true,
         verbatimResults: draft.verbatimResults,
@@ -199,6 +213,7 @@ export function McpServerForm({
   bots,
   assignmentsReady,
   organizationName,
+  credentialComputers,
   oauthClientIdInput,
   onBack,
   onSave,
@@ -214,12 +229,20 @@ export function McpServerForm({
   assignmentsReady: boolean;
   /** The organization a new server can be added for, when the member may do so. */
   organizationName: string | null;
+  /** The cloud computers the member may sign a server in with. */
+  credentialComputers: McpCredentialComputer[];
   oauthClientIdInput: RefObject<HTMLInputElement | null>;
   onBack: () => void;
   onSave: () => void;
 }) {
   const { t } = useLingui();
   const duplicateNames = duplicateEnvNames(draft.envRows);
+  // One the member cannot attach stays as it is saved, and is not offered to change.
+  const choosesComputer =
+    draft.transport !== "stdio" &&
+    credentialComputers.length > 0 &&
+    (draft.credentialComputerId === null ||
+      credentialComputers.some((computer) => computer.id === draft.credentialComputerId));
 
   function update(patch: Partial<McpServerDraft>) {
     setDraft((current) => ({ ...current, ...patch }));
@@ -341,19 +364,45 @@ export function McpServerForm({
           summaryClassName="w-full flex items-center justify-between px-3 py-2.5 text-body text-foreground"
         >
           <div className="space-y-4 border-t border-border p-3">
-            <Field>
-              <FieldLabel htmlFor="mcp-secret">
-                <Trans>Access token (optional)</Trans>
-              </FieldLabel>
-              <Input
-                id="mcp-secret"
-                type="password"
-                autoComplete="new-password"
-                value={draft.secret}
-                onChange={(e) => update({ secret: e.target.value })}
-                placeholder={t`Stored encrypted`}
-              />
-            </Field>
+            {choosesComputer ? (
+              <Field>
+                <FieldLabel htmlFor="mcp-credential-computer">
+                  <Trans>Sign in with</Trans>
+                </FieldLabel>
+                <OptionSelect
+                  id="mcp-credential-computer"
+                  value={draft.credentialComputerId ?? TYPED_TOKEN}
+                  onValueChange={(id) => {
+                    const computer = credentialComputers.find((entry) => entry.id === id);
+                    // Its token works at its provider's gateway only, and replaces a typed one.
+                    update(
+                      computer
+                        ? { credentialComputerId: id, endpoint: computer.endpoint, secret: "" }
+                        : { credentialComputerId: null },
+                    );
+                  }}
+                  options={[
+                    { value: TYPED_TOKEN, label: t`Access token` },
+                    ...credentialComputers.map(({ id, name }) => ({ value: id, label: name })),
+                  ]}
+                />
+              </Field>
+            ) : null}
+            {choosesComputer && draft.credentialComputerId ? null : (
+              <Field>
+                <FieldLabel htmlFor="mcp-secret">
+                  <Trans>Access token (optional)</Trans>
+                </FieldLabel>
+                <Input
+                  id="mcp-secret"
+                  type="password"
+                  autoComplete="new-password"
+                  value={draft.secret}
+                  onChange={(e) => update({ secret: e.target.value })}
+                  placeholder={t`Stored encrypted`}
+                />
+              </Field>
+            )}
             {draft.transport === "stdio" ? (
               <Field>
                 <FieldTitle>

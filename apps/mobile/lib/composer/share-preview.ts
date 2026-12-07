@@ -1,5 +1,12 @@
+import { ATTACHMENT_GENERIC_MIME_TYPE } from "@rakazo/contracts";
 import { inferAttachmentMimeType } from "@rakazo/core";
 import type { IncomingShare } from "./incoming-share";
+
+/** The type a name shows, or undefined when it shows none and the file is only a generic one. */
+function knownType(name: string) {
+  const type = inferAttachmentMimeType(name);
+  return type === ATTACHMENT_GENERIC_MIME_TYPE ? undefined : type;
+}
 
 /** Preview source URIs directly: choosing a target must not copy or read entire files. */
 export function sharePreview(share: IncomingShare) {
@@ -9,8 +16,7 @@ export function sharePreview(share: IncomingShare) {
     const mimeType =
       file.mimeType && file.mimeType !== "application/octet-stream"
         ? file.mimeType
-        : (inferAttachmentMimeType(file.name) ??
-          inferAttachmentMimeType(file.uri.split(/[?#]/, 1)[0] ?? ""));
+        : (knownType(file.name) ?? knownType(file.uri.split(/[?#]/, 1)[0] ?? ""));
     (mimeType?.startsWith("image/") ? images : files).push(file);
   }
   return {

@@ -1,3 +1,4 @@
+import type { GeneratedMedia, MediaImageInput } from "@rakazo/adapter-kit";
 import { SecretStoreUnavailableError } from "@rakazo/adapter-kit";
 import type { MessageBlock } from "@rakazo/contracts";
 import { ATTACHMENT_MAX_BYTES } from "@rakazo/contracts";
@@ -9,10 +10,12 @@ import {
 import type { Artifact, Prisma } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import { resolveBotWorkspacePath } from "../../computers/screens/computer-support.js";
+import type { MediaImagePath } from "../../media/media-generation-tools.js";
 import {
   generateMediaFromTool,
   MEDIA_JOB_KIND,
   MEDIA_UNAVAILABLE,
+  mediaImagePaths,
   VIDEO_JOB_UNAVAILABLE,
 } from "../../media/media-generation-tools.js";
 import type { MediaSource, ResolvedMediaSource } from "../../media/media-sources.js";
@@ -43,6 +46,7 @@ function runWorkspace(ctx: RunContext, call: ToolCall): RunWorkspace {
     markDirty: () => ctx.computer.checkpoint.markDirty(),
     context: ctx.context,
     runSecrets: ctx.secrets,
+    acceptsImages: ctx.computer.acceptsImages,
   };
 }
 
@@ -54,6 +58,73 @@ async function artifactGroupId(ctx: RunContext): Promise<string | undefined> {
     select: { groupId: true },
   });
   return conversation?.groupId ?? undefined;
+}
+
+/** One image the model may send; Model Studio takes up to 20 MB, the gateway less in one request. */
+const MAX_INPUT_IMAGE_BYTES = 10 * 1024 * 1024;
+const MAX_INPUT_IMAGES_BYTES = 30 * 1024 * 1024;
+
+/** The image type its first bytes show, or undefined for anything a media model does not take. */
+function sniffImage(bytes: Uint8Array): MediaImageInput["mimeType"] | undefined {
+  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47)
+    return "image/png";
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+  const tag = (from: number) => String.fromCharCode(...bytes.subarray(from, from + 4));
+  if (tag(0) === "RIFF" && tag(8) === "WEBP") return "image/webp";
+  return undefined;
+}
+
+/** Read the images a media call names from the bot's computer, or say which one cannot be used. */
+export async function readMediaImages(
+  ctx: RunContext,
+  call: ToolCall,
+  paths: readonly MediaImagePath[],
+): Promise<{ inputs: MediaImageInput[] } | { error: string }> {
+  const inputs: MediaImageInput[] = [];
+  let total = 0;
+  const computer = paths.length ? await ctx.computer.get("tool", call.name) : undefined;
+  for (const { role, path } of paths) {
+    let bytes: Uint8Array;
+    try {
+      bytes = await ctx.deps.sandbox.readFile(
+        computer!,
+        resolveBotWorkspacePath(ctx.computer.mode, ctx.bot.id, path),
+        ctx.context,
+        { maxBytes: MAX_INPUT_IMAGE_BYTES + 1 },
+      );
+    } catch {
+      return { error: `Could not read ${path} on your computer.` };
+    }
+    if (bytes.byteLength > MAX_INPUT_IMAGE_BYTES)
+      return { error: `${path} is over 10 MB; save a smaller JPEG or PNG and try again.` };
+    const mimeType = sniffImage(bytes);
+    if (!mimeType) return { error: `${path} is not a PNG, JPEG or WebP image.` };
+    total += bytes.byteLength;
+    if (total > MAX_INPUT_IMAGES_BYTES)
+      return { error: "The images add up to over 30 MB; send fewer or smaller ones." };
+    inputs.push({ role, bytes, mimeType });
+  }
+  return { inputs };
+}
+
+/** Save a generated image where the call asked, as a PNG in the bot's working folder. */
+export async function saveGeneratedImage(ctx: RunContext, call: ToolCall, output: GeneratedMedia) {
+  const asked = typeof call.args.path === "string" ? call.args.path.trim() : "";
+  if (!asked) return undefined;
+  const filePath = /\.png$/i.test(asked)
+    ? asked
+    : `${asked.replace(/\.[A-Za-z0-9]{1,5}$/, "")}.png`;
+  ctx.computer.checkpoint.markDirty();
+  await ctx.deps.sandbox.writeFile(
+    await ctx.computer.get("tool", call.name),
+    {
+      path: resolveBotWorkspacePath(ctx.computer.mode, ctx.bot.id, filePath),
+      content: output.bytes,
+    },
+    ctx.context,
+  );
+  await recordComputerAction(ctx, call, "write_file", filePath, { bytes: output.bytes.byteLength });
+  return filePath;
 }
 
 /**
@@ -125,12 +196,27 @@ export async function callMediaTool(ctx: RunContext, call: ToolCall, recoverOnly
   }
   if (!source) return { error: MEDIA_UNAVAILABLE };
   const mediaGeneration = source.provider;
+  // Images are read only for a new submission; recovery and polling never send them again.
+  let images: { inputs: MediaImageInput[]; paths: MediaImagePath[] } | undefined;
+  if (!recoverOnly && args.jobId === undefined) {
+    const named = mediaImagePaths(name, mediaGeneration, args);
+    if ("error" in named) return { error: named.error };
+    if (named.paths.length) {
+      const read = await readMediaImages(ctx, call, named.paths);
+      if ("error" in read) return { error: read.error };
+      images = { inputs: read.inputs, paths: named.paths };
+    }
+  }
   const result = await generateMediaFromTool({
     name,
     args,
+    images,
+    saveImage:
+      name === "generate_image" ? (output) => saveGeneratedImage(ctx, call, output) : undefined,
     executionId: applied?.effect.id ?? executionId,
     recoverOnly,
     provider: mediaGeneration,
+    maxBytes: deps.maxUploadSizeBytes,
     source: source.record,
     prisma: deps.prisma,
     context,

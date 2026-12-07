@@ -81,18 +81,36 @@ export class ObjectArtifactStore implements ArtifactStore {
   }
 }
 
+/**
+ * The size above which an artifact goes to object storage, from `OBJECT_STORAGE_ARTIFACTS_OVER_MB`.
+ * Unset, every artifact goes there. A value that is no size is refused: read as unset it would
+ * quietly send every file to the bucket the setting was meant to spare.
+ */
+export function objectArtifactsOverBytes(env: NodeJS.ProcessEnv = process.env): number | undefined {
+  const value = env.OBJECT_STORAGE_ARTIFACTS_OVER_MB?.trim();
+  if (!value) return undefined;
+  const megabytes = Number(value);
+  if (!Number.isFinite(megabytes) || megabytes < 0)
+    throw new Error("OBJECT_STORAGE_ARTIFACTS_OVER_MB must be a size in megabytes");
+  return Math.round(megabytes * 1024 * 1024);
+}
+
 /** Explicit storage keys preserve access to pre-existing local files during migration. */
 export class DeploymentArtifactStore implements ArtifactStore {
   constructor(
     private readonly local: ArtifactStore,
     private readonly object?: ArtifactStore,
     private readonly prisma?: Pick<PrismaClient, "meetingSession">,
+    /** With a size, only artifacts larger than it go to object storage; the rest stay local. */
+    private readonly objectOverBytes?: number,
   ) {}
   describe() {
     return (this.object ?? this.local).describe();
   }
   put(artifact: ArtifactPut, context: AdapterContext) {
-    return (this.object ?? this.local).put(artifact, context);
+    const large =
+      this.objectOverBytes === undefined || artifact.bytes.byteLength > this.objectOverBytes;
+    return ((large && this.object) || this.local).put(artifact, context);
   }
   private forId(id: string): ArtifactStore {
     if (!id.startsWith("object:")) return this.local;
@@ -134,5 +152,10 @@ export function createArtifactStore(
   const storage = createObjectStorage(env);
   if (!storage) return new DeploymentArtifactStore(local, undefined, prisma);
   if (!keys) throw new Error("Storing artifacts in object storage needs content encryption keys");
-  return new DeploymentArtifactStore(local, new ObjectArtifactStore(storage, keys), prisma);
+  return new DeploymentArtifactStore(
+    local,
+    new ObjectArtifactStore(storage, keys),
+    prisma,
+    objectArtifactsOverBytes(env),
+  );
 }

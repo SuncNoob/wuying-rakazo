@@ -50,6 +50,7 @@ describe("tool step outcomes", () => {
         { label: "Shell", executionId: "call-1" },
         { label: "Shell", executionId: "call-2" },
       ],
+      toolFailures: new Map(),
       toolOutcomes: new Map([["call-1", "succeeded" as const]]),
       toolStepCalls: new Map(),
       keptResultChars: 0,
@@ -75,6 +76,7 @@ describe("tool step outcomes", () => {
         { label: "Shell", executionId: "call-1", tool: "shell" },
         { label: "Shell", executionId: "call-2", tool: "shell" },
       ],
+      toolFailures: new Map(),
       toolOutcomes: new Map([
         ["call-1", "succeeded" as const],
         ["call-2", "failed" as const],

@@ -22,9 +22,11 @@ const mocks = vi.hoisted(() => ({
   agents: vi.fn(),
 }));
 const access = vi.hoisted(() => ({ all: vi.fn(), bots: vi.fn() }));
+const cloud = vi.hoisted(() => ({ list: vi.fn() }));
 const api = vi.hoisted(() => ({
   mcp: { servers: mocks, assignments: { all: access.all }, oauth: { disconnect: vi.fn() } },
   bots: { list: access.bots },
+  computerProvider: { cloud },
   me: vi.fn(),
 }));
 // One space, so no "Available in" choice appears.
@@ -224,6 +226,7 @@ beforeEach(() => {
   access.all.mockReset().mockResolvedValue([]);
   mocks.agents.mockReset();
   access.bots.mockReset().mockResolvedValue([]);
+  cloud.list.mockReset().mockResolvedValue({ computers: [], providers: [] });
   organizations.current = { organizations: [], activeOrganizationId: null };
 });
 
@@ -1048,5 +1051,113 @@ it.each([
     expect(mocks.create).not.toHaveBeenCalled();
   } finally {
     await act(async () => root.unmount());
+  }
+});
+
+/** Cloud computers as Settings lists them: only "Ubuntu" is the member's on a provider with a gateway. */
+const GATEWAY = "https://gateway.example.com/mcp";
+const cloudComputers = {
+  computers: [
+    { id: "deployment", name: "Default", provider: "sandbox", shared: true, editable: false },
+    { id: "computer-1", name: "Ubuntu", provider: "desktop", shared: false, editable: true },
+    { id: "computer-2", name: "Team desktop", provider: "desktop", shared: true, editable: false },
+    { id: "computer-3", name: "My sandbox", provider: "sandbox", shared: false, editable: true },
+  ],
+  providers: [{ id: "desktop", mcpEndpoint: GATEWAY }, { id: "sandbox" }],
+};
+
+it("signs a new server in with a cloud computer in place of a typed token", async () => {
+  cloud.list.mockResolvedValue(cloudComputers);
+  mocks.list.mockReset().mockResolvedValue([]);
+  mocks.create.mockReset().mockResolvedValue({ ...server("desktop"), health: { status: "ok" } });
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const type = (selector: string, value: string) => {
+    const input = host.querySelector<HTMLInputElement>(selector)!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  const button = (label: string) =>
+    Array.from(host.querySelectorAll("button")).find((item) => item.textContent === label);
+  try {
+    await act(async () => root.render(overlay()));
+    await vi.waitFor(() => expect(button("Ubuntu")).toBeDefined());
+    // One the member may not change, or whose provider has no gateway, is not offered.
+    expect(button("Team desktop")).toBeUndefined();
+    expect(button("My sandbox")).toBeUndefined();
+    await act(async () => {
+      type("#mcp-name", "desktop");
+      type("#mcp-secret", "typed-token");
+    });
+    await act(async () => button("Ubuntu")?.click());
+    expect(host.querySelector<HTMLInputElement>("#mcp-endpoint")?.value).toBe(GATEWAY);
+    expect(host.querySelector("#mcp-secret")).toBeNull();
+    await act(async () => button("Add server")?.click());
+    await vi.waitFor(() => expect(mocks.create).toHaveBeenCalled());
+    expect(mocks.create.mock.calls[0]?.[0]).toMatchObject({
+      endpoint: GATEWAY,
+      credentialComputerId: "computer-1",
+      secret: undefined,
+    });
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it("keeps a server's cloud computer unless the member changes it", async () => {
+  const saved = {
+    id: "srv_1",
+    slug: "desktop",
+    name: "desktop",
+    description: "",
+    transport: "streamable_http",
+    endpoint: GATEWAY,
+    command: null,
+    hasArgs: false,
+    envKeys: [],
+    fileKeys: [],
+    headerKeys: [],
+    oauthStatus: "none",
+    oauthClientId: null,
+    hasSecret: false,
+    credentialComputerId: "computer-1",
+    health: { status: "ok" },
+    enabled: true,
+  } as unknown as McpServer;
+  cloud.list.mockResolvedValue(cloudComputers);
+  mocks.list.mockReset().mockResolvedValue([saved]);
+  mocks.update.mockReset().mockResolvedValue(saved);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const button = (label: string) =>
+    Array.from(host.querySelectorAll("button")).find((item) => item.textContent === label);
+  const savedConfig = () => mocks.update.mock.calls.at(-1)?.[0].config;
+  try {
+    await act(async () => root.render(overlay("srv_1")));
+    await vi.waitFor(() => expect(button("Ubuntu")).toBeDefined());
+    expect(host.querySelector("#mcp-secret")).toBeNull();
+    await act(async () => button("Save")?.click());
+    await vi.waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(1));
+    // Left out, so the server keeps it.
+    expect(savedConfig()).not.toHaveProperty("credentialComputerId");
+  } finally {
+    await act(async () => root.unmount());
+  }
+
+  // Going back to a typed token lets go of the computer.
+  const again = document.createElement("div");
+  const second = createRoot(again);
+  try {
+    await act(async () => second.render(overlay("srv_1")));
+    const choice = (label: string) =>
+      Array.from(again.querySelectorAll("button")).find((item) => item.textContent === label);
+    await vi.waitFor(() => expect(choice("Access token")).toBeDefined());
+    await act(async () => choice("Access token")?.click());
+    expect(again.querySelector("#mcp-secret")).not.toBeNull();
+    await act(async () => choice("Save")?.click());
+    await vi.waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(2));
+    expect(savedConfig()).toMatchObject({ credentialComputerId: null });
+  } finally {
+    await act(async () => second.unmount());
   }
 });

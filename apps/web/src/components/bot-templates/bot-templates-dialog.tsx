@@ -18,10 +18,13 @@ import { useQuery } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
 import {
   Bot as BotIcon,
+  Box,
   Check,
   ChevronDown,
   ChevronLeft,
+  Clapperboard,
   Clock,
+  FlaskConical,
   GitPullRequest,
   Inbox,
   LayoutTemplate,
@@ -42,6 +45,9 @@ const ICONS: Record<string, LucideIcon> = {
   "inbox-triage": Inbox,
   "pr-reviewer": GitPullRequest,
   "topic-watch": Telescope,
+  "research-assistant": FlaskConical,
+  "blender-modeler": Box,
+  "video-maker": Clapperboard,
 };
 
 function TemplateIcon({ id, large = false }: { id: string; large?: boolean }) {

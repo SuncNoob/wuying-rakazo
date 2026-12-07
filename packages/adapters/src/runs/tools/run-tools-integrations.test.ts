@@ -15,7 +15,12 @@ vi.mock("../../storage/thread-artifacts.js", () => ({
   storeMcpAppHtml: (...args: unknown[]) => storeMcpAppHtml(...args),
 }));
 
-function setup(events: ConnectorEvent[], artifacts: unknown = {}, secrets: string[] = []) {
+function setup(
+  events: ConnectorEvent[],
+  artifacts: unknown = {},
+  secrets: string[] = [],
+  acceptsImages = true,
+) {
   const ctx = {
     deps: {
       prisma: {},
@@ -33,6 +38,7 @@ function setup(events: ConnectorEvent[], artifacts: unknown = {}, secrets: strin
     thread: { id: "thread-1", groupId: null },
     context: {},
     secrets,
+    computer: { acceptsImages },
   } as unknown as RunContext;
   const call = {
     name: "mcp__weather__get_forecast",
@@ -138,5 +144,54 @@ describe("connector tool with an MCP app", () => {
     );
     await connectorTool(ctx, call);
     expect(storeMcpAppHtml).not.toHaveBeenCalled();
+  });
+});
+
+describe("connector tool with MCP images", () => {
+  const screenshot = {
+    content: [
+      { type: "text", text: "captured" },
+      { type: "image", data: "aGVsbG8=", mimeType: "image/jpeg" },
+      { type: "image", data: "d2VicA==", mimeType: "image/webp" },
+    ],
+    isError: false,
+  };
+  const withoutData = {
+    content: [
+      { type: "text", text: "captured" },
+      { type: "image", mimeType: "image/jpeg" },
+      { type: "image", mimeType: "image/webp" },
+    ],
+    isError: false,
+  };
+
+  it("hands PNG and JPEG blocks to a model that sees images", async () => {
+    const { ctx, call } = setup([{ type: "result", data: screenshot }]);
+
+    expect(await connectorTool(ctx, call)).toEqual({
+      kind: "agent_tool_result",
+      content: [
+        { type: "text", text: JSON.stringify(withoutData) },
+        { type: "image", data: "aGVsbG8=", mimeType: "image/jpeg" },
+      ],
+      details: withoutData,
+    });
+  });
+
+  it("keeps base64 away from a model without image input", async () => {
+    const { ctx, call } = setup([{ type: "result", data: screenshot }], {}, [], false);
+
+    expect(await connectorTool(ctx, call)).toEqual({
+      kind: "agent_tool_result",
+      content: [{ type: "text", text: JSON.stringify(withoutData) }],
+      details: withoutData,
+    });
+  });
+
+  it("leaves results without images as they are", async () => {
+    const result = { content: [{ type: "text", text: "Sunny" }] };
+    const { ctx, call } = setup([{ type: "result", data: result }]);
+
+    expect(await connectorTool(ctx, call)).toBe(result);
   });
 });

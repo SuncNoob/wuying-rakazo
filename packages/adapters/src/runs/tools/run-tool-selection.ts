@@ -13,6 +13,7 @@ import { selectCloudAgentTools } from "../../cloud-agents/cloud-agent-tools-sele
 import { READ_MEETING_TRANSCRIPT } from "../../meetings/meeting-chat.tool-definition.js";
 import { selectMemoryTools } from "../../memory/memory-tools.js";
 import { filterImageReturningComputerTools } from "../../models/model-vision.js";
+import { deploymentDisabledBuiltinTools } from "../../server/deployment-trim.js";
 import { agentConnectionTools, builtinAgentTools } from "../../tools/builtin.tool-definition.js";
 import { shellDescription } from "../../tools/builtin-computer.tool-definition.js";
 import { searchHistoryThisChat } from "../../tools/builtin-memory.tool-definition.js";
@@ -163,6 +164,10 @@ export function selectBuiltinToolsForRun(options: {
   paymentWalletEnabled?: boolean;
   mediaImagesEnabled?: boolean;
   mediaVideoEnabled?: boolean;
+  /** The run's person has a voice provider connected. */
+  speechEnabled?: boolean;
+  /** That provider can make voices from a description. */
+  voiceDesignEnabled?: boolean;
   /** The deployment configured paid data services. */
   paidServicesEnabled?: boolean;
   messagingChannelRun: boolean;
@@ -188,7 +193,10 @@ export function selectBuiltinToolsForRun(options: {
   /** The inbox may be read and this server can send email. */
   emailSend?: boolean;
 }) {
-  const disabled = disabledBuiltinToolSet(options.disabledBuiltinTools);
+  const disabled = disabledBuiltinToolSet([
+    ...(options.disabledBuiltinTools ?? []),
+    ...deploymentDisabledBuiltinTools(),
+  ]);
   const ownerStartedRun = isOwnerStartedRun(
     options.trigger,
     Boolean(options.followUpFromUser),
@@ -238,6 +246,8 @@ export function selectBuiltinToolsForRun(options: {
       (options.paymentWalletEnabled || !PURCHASE_TOOL_NAMES.has(tool.name)) &&
       (options.mediaImagesEnabled || tool.name !== "generate_image") &&
       (options.mediaVideoEnabled || tool.name !== "generate_video") &&
+      (options.speechEnabled || tool.name !== "generate_speech") &&
+      (options.voiceDesignEnabled || tool.name !== "design_voice") &&
       (options.paidServicesEnabled || tool.name !== "service_call") &&
       // Alone in its Space a bot has nobody to message. A bot it creates gets its first task
       // from spawn_bot, and its reply starts a run that offers message_bot.
@@ -315,7 +325,10 @@ export function unavailableBuiltinToolReasons(
   offered: readonly { name: string }[],
 ): Record<string, string> {
   const offeredNames = new Set(offered.map((tool) => tool.name));
-  const disabled = disabledBuiltinToolSet(options.disabledBuiltinTools);
+  const disabled = disabledBuiltinToolSet([
+    ...(options.disabledBuiltinTools ?? []),
+    ...deploymentDisabledBuiltinTools(),
+  ]);
   const reasons: Record<string, string> = {};
   for (const name of BUILTIN_REASON_TOOL_NAMES) {
     if (offeredNames.has(name)) continue;

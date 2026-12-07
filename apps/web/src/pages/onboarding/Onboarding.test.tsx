@@ -133,12 +133,18 @@ it("recovers a failed discovery and searches a long custom endpoint list during 
   await act(async () =>
     account.resolve({ needsModel: true, needsSignupSurvey: false, billingEnabled: false }),
   );
+  expect(document.body.textContent).toContain("Have a token or API key from a gateway?");
   await act(async () => document.querySelector<HTMLElement>('[aria-label="Provider"]')!.click());
-  await act(async () =>
-    [...document.querySelectorAll<HTMLElement>('[role="option"]')]
-      .find((option) => option.textContent === "OpenAI-compatible")!
-      .click(),
-  );
+  // The choice that takes any gateway's address and token leads the list.
+  const [first] = document.querySelectorAll<HTMLElement>('[role="option"]');
+  expect(first?.textContent).toBe("OpenAI-compatible (any token gateway)");
+  await act(async () => first!.click());
+  // Its key field shows without unfolding, each field with a line on what goes in it.
+  expect(document.querySelector('input[aria-label="API key"]')).not.toBeNull();
+  expect(document.body.textContent).not.toContain("Have a token or API key from a gateway?");
+  expect(document.body.textContent).toContain("usually ending in /v1");
+  expect(document.body.textContent).toContain("The token or API key the gateway gave you.");
+  expect(document.body.textContent).toContain("Models are listed once the address and key are in.");
   const change = async (label: string, value: string) => {
     const input = document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
     await act(async () => {

@@ -15,7 +15,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ComputerMaintenanceActions } from "../../../components/computers/ComputerMaintenanceActions";
 import { computersAreUnavailable } from "../../../components/computers/ComputersUnavailableHint";
 import { runsOnUserMachine } from "../../../lib/computers/computer-sandbox";
-import { bootComputerOnce, embeddableScreenUrl } from "../../../lib/computers/computer-screen";
+import {
+  bootComputerOnce,
+  embeddableScreenUrl,
+  isProxiedScreenUrl,
+} from "../../../lib/computers/computer-screen";
 import type { createSpaceRpc } from "../../../lib/query/rpc";
 import {
   computerBusyWithRun,
@@ -89,6 +93,9 @@ export function useComputerControls({
     setComputerErrorFromScreen,
     screenLoadError,
     setScreenLoadError,
+    screenConnected,
+    screenTakenElsewhere,
+    setScreenTakenElsewhere,
     screenAwaitsRetry,
     resetScreenReconnect,
     computerVisible,
@@ -115,6 +122,9 @@ export function useComputerControls({
   useEffect(() => {
     setScreenLoadError(null);
   }, [computerBot?.id, screenUrl]);
+  useEffect(() => {
+    setScreenTakenElsewhere(false);
+  }, [computerBot?.id]);
   const computerBootEpoch = useRef(0);
   const controlRequests = useRef(new Set<string>());
 
@@ -242,17 +252,6 @@ export function useComputerControls({
     setComputerBotId(active?.id);
   }, [active?.id]);
 
-  // Showing the bot panel reads a running computer's screen; it never wakes one.
-  const panelScreenBotId =
-    panel === "settings" && !computerOpen && computer?.state === "running" && !screenUrl
-      ? computer.botId
-      : undefined;
-  useEffect(() => {
-    if (!panelScreenBotId || activeBotId.current !== panelScreenBotId) return;
-    if (screenAwaitsRetry.current) return;
-    void refreshComputerScreen(panelScreenBotId).catch(() => undefined);
-  }, [panelScreenBotId]);
-
   useEffect(() => {
     if (!computer?.busyBotName) {
       setComputerError(null);
@@ -340,6 +339,66 @@ export function useComputerControls({
     if (!controlBotNeedsRead || !computerOpen) return;
     void refreshComputerFor(controlBotNeedsRead, false).catch(() => undefined);
   }, [controlBotNeedsRead, computerOpen]);
+
+  // The cloud computer the bot runs on. Another one is another machine, with its own screen.
+  const cloudComputerId = active?.cloudComputerId ?? null;
+  const shownCloudComputer = useRef<{ botId?: string; id: string | null }>({ id: null });
+  // The bot whose machine was just chosen on this page. A move made anywhere else, by another
+  // person or tab, shows the new machine as it is and never starts it.
+  const chosenHere = useRef<string | null>(null);
+  const onCloudComputerChosen = useCallback((botId: string) => {
+    chosenHere.current = botId;
+  }, []);
+  useEffect(() => {
+    if (!active) return;
+    const botId = active.id;
+    const moved =
+      shownCloudComputer.current.botId === botId &&
+      shownCloudComputer.current.id !== cloudComputerId;
+    shownCloudComputer.current = { botId, id: cloudComputerId };
+    if (!moved) return;
+    const chosen = chosenHere.current === botId;
+    chosenHere.current = null;
+    // What this page holds is the machine the bot left: drop it and read the new one.
+    computerCacheRef.current.delete(botId);
+    setScreenUrl(null);
+    if (!chosen) {
+      void refreshComputerFor(botId).catch(() => undefined);
+      return;
+    }
+    const stillChosen = () =>
+      activeBotId.current === botId && shownCloudComputer.current.id === cloudComputerId;
+    const start = () =>
+      bootComputer({ botId, takeControl: false, force: true }).catch(() => undefined);
+    // Choosing a machine under the screen asks to see it there. One that is off starts, as its
+    // Wake button would; the server moves one still running where the bot was before.
+    void (async () => {
+      await refreshComputerFor(botId, false).catch(() => undefined);
+      if (!stillChosen()) return;
+      const next = computerRef.current?.botId === botId ? computerRef.current : null;
+      if (!next || runsOnUserMachine(next)) return;
+      if (next.state === "stopped" || next.state === "suspended" || next.state === "running")
+        await start();
+    })();
+  }, [active?.id, cloudComputerId]);
+
+  // The bot panel shows its running computer's screen. Showing the panel, or the computer coming
+  // up while it shows, reads that screen; the window reads its own when it opens.
+  const previewBotId =
+    panel === "settings" &&
+    !computerOpen &&
+    active &&
+    computer?.botId === active.id &&
+    computer.state === "running" &&
+    !runsOnUserMachine(computer)
+      ? active.id
+      : undefined;
+  useEffect(() => {
+    if (!previewBotId) return;
+    // Showing the panel is a fresh try at a screen that failed.
+    screenAwaitsRetry.current = false;
+    void refreshComputerScreen(previewBotId);
+  }, [previewBotId]);
 
   /** Open the computer view. Only an explicit Take control asks for the lease. */
   async function openComputer(botId?: string, takeControl = false) {
@@ -446,6 +505,10 @@ export function useComputerControls({
   );
 
   const embeddedScreenUrl = embeddableScreenUrl(screenUrl);
+  // Only a page this server serves says when its picture is up; any other shows as it loads.
+  const screenConnecting = embeddedScreenUrl
+    ? isProxiedScreenUrl(embeddedScreenUrl) && !screenConnected
+    : true;
   const running = computer?.state === "running";
   const frameError = running && !booting ? screenLoadError : null;
   const hideScreenReadError =
@@ -465,13 +528,52 @@ export function useComputerControls({
       ? computerError
       : (frameError ??
         (screenFailure
-          ? t`Could not connect to the computer screen`
+          ? screenTakenElsewhere
+            ? t`The screen is open in another window`
+            : t`Could not connect to the computer screen`
           : !booting && computer?.state === "error"
             ? t`Computer failed to boot`
             : null));
   // Retrying cannot help once the hours are spent; only a plan change can.
   const allowanceUsed = computer?.state !== "running" && isComputerAllowanceUsed(computerFailure);
-  const computerScreenError = computerFailure ? (
+  /** `takeOver` opens the screen even while someone else is connected to it. */
+  function retryScreen(takeOver = false) {
+    if (!computerBot) return;
+    setScreenTakenElsewhere(false);
+    setScreenLoadError(null);
+    setScreenUrlLoadedBotId(null);
+    // An explicit retry clears any error and starts the screen's reconnects over;
+    // background screen reads clear only their own error.
+    screenAwaitsRetry.current = false;
+    resetScreenReconnect();
+    if (computer?.state === "running") {
+      setComputerError(null);
+      setComputerErrorFromScreen(false);
+      void refreshComputerScreen(computerBot.id, undefined, takeOver);
+    } else
+      void bootComputer({
+        botId: computerBot.id,
+        takeControl: false,
+        force: true,
+      }).catch(() => undefined);
+  }
+  // A screen that dropped while this tab was hidden, or ran out of reconnects, comes back when
+  // the user returns to it instead of waiting for Retry, unless someone else is connected to it
+  // by then. Hidden tabs never sign in, so two tabs showing the same computer don't take it from
+  // each other.
+  useEventListener(document, "visibilitychange", () => {
+    if (
+      document.visibilityState === "visible" &&
+      computerVisible.current &&
+      computer?.state === "running" &&
+      screenFailure
+    )
+      retryScreen();
+  });
+  // Someone else is connected to the screen, and opening it here would end their session.
+  const openElsewhere =
+    screenFailure && screenTakenElsewhere && !(computerError && !hideScreenReadError);
+  const screenError = computerFailure ? (
     <div role="alert" className="flex flex-col items-center gap-3 px-6 text-center text-body">
       {screenFailure ? (
         <p>
@@ -484,29 +586,7 @@ export function useComputerControls({
           <Trans>Upgrade</Trans>
         </Button>
       ) : (
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            if (!computerBot) return;
-            setScreenLoadError(null);
-            setScreenUrlLoadedBotId(null);
-            // An explicit retry clears any error and starts the screen's reconnects over;
-            // background screen reads clear only their own error.
-            screenAwaitsRetry.current = false;
-            resetScreenReconnect();
-            if (computer?.state === "running") {
-              setComputerError(null);
-              setComputerErrorFromScreen(false);
-              void refreshComputerScreen(computerBot.id);
-            } else
-              void bootComputer({
-                botId: computerBot.id,
-                takeControl: false,
-                force: true,
-              }).catch(() => undefined);
-          }}
-        >
+        <Button variant="outline" size="sm" onClick={() => retryScreen(openElsewhere)}>
           <Trans>Retry screen</Trans>
         </Button>
       )}
@@ -525,6 +605,23 @@ export function useComputerControls({
       ) : null}
     </div>
   ) : null;
+  // The window asks before taking the screen. The panel's preview stays out and keeps its Retry.
+  const computerScreenError =
+    openElsewhere && computerOpen ? (
+      <div role="alert" className="flex flex-col items-center gap-3 px-6 text-center text-body">
+        <p>{t`The screen is open in another window`}</p>
+        <div className="flex gap-2">
+          <Button size="sm" onClick={() => retryScreen(true)}>
+            <Trans>Open here</Trans>
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => setComputerOpen(false)}>
+            <Trans>Cancel</Trans>
+          </Button>
+        </div>
+      </div>
+    ) : (
+      screenError
+    );
   // Booting shows inline with the screen's own Close; leaving it lets the boot finish.
   const computerBooting =
     booting || computer?.state === "booting" ? (
@@ -563,6 +660,7 @@ export function useComputerControls({
       bot,
       computerOpen,
       embeddedScreenUrl: panel === "settings" ? embeddedScreenUrl : null,
+      screenConnecting,
       showingRecoveryHint,
       showComputerRecoveryHint,
       onRecoveryDismissed: releaseComputerRecovery,
@@ -577,6 +675,7 @@ export function useComputerControls({
     computerBot,
     openComputer,
     onOpenComputer,
+    onCloudComputerChosen,
     onReleaseComputer,
     releaseComputer,
     refreshComputerFor,
@@ -585,6 +684,7 @@ export function useComputerControls({
     showComputerRecoveryHint,
     showingRecoveryHint,
     embeddedScreenUrl,
+    screenConnecting,
     hasControl,
     computerScreenError,
     computerBooting,

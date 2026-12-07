@@ -169,6 +169,33 @@ async function hasLiveForeignRunLease(
   return live !== null;
 }
 
+/**
+ * A live run that can be the holder of a "suspending" claim stamped at `claimedAt`.
+ *
+ * The one claim a run holds is its own workspace save, taken after it used the computer, so
+ * its holder began using the computer before the stamp. A run that came to the computer later
+ * is waiting on the claim. Counting those as holders let several waiting runs keep an abandoned
+ * claim alive for each other: none could take it over while another was still retrying.
+ */
+async function suspendClaimHeldByLiveRun(
+  prisma: PrismaClient,
+  computerId: string,
+  claimedAt: Date,
+  exceptRunId?: string,
+): Promise<boolean> {
+  const holder = await prisma.run.findFirst({
+    where: {
+      status: { in: [...ACTIVE_RUN_STATUSES] },
+      bot: { computerId },
+      computerUseStartedAt: { lte: claimedAt },
+      leaseExpiresAt: { gt: new Date() },
+      ...(exceptRunId ? { id: { not: exceptRunId } } : {}),
+    },
+    select: { id: true },
+  });
+  return holder !== null;
+}
+
 export class ComputerBusyError extends ClientError {
   constructor(message = "Computer is busy") {
     super("CONFLICT", message);
@@ -390,13 +417,15 @@ export async function provisionComputer(
   if (existing.state === "booting" || existing.state === "suspending") {
     existing = await waitForComputerReady(deps.prisma, computerId, context);
   }
-  // A booting row whose holder is gone is reclaimable. A suspending row is too once
-  // its claim was already older than an execution-lease TTL when first observed and
-  // no other run is still alive.
+  // A booting row whose holder is gone is reclaimable. A suspending row is too once its claim
+  // was already older than an execution-lease TTL when first observed and no live run can be
+  // its holder. A run's save gives its claim back within RUN_SAVE_CLAIM_MS, which is shorter, so
+  // a claim this old was left by a save whose worker died or an idle stop that never finished.
   const staleSuspending =
     existing.state === "suspending" &&
+    suspendStamp !== null &&
     suspendClaimIsStale &&
-    !(await hasLiveForeignRunLease(deps.prisma, computerId, context.runId));
+    !(await suspendClaimHeldByLiveRun(deps.prisma, computerId, suspendStamp, context.runId));
   if (
     !staleSuspending &&
     !["running", "stopped", "suspended", "error", "booting"].includes(existing.state)
@@ -434,19 +463,26 @@ export async function provisionComputer(
   const bootLease = context.screenLeaseId ? parseScreenLeaseId(context.screenLeaseId) : null;
   // Reclaim "booting" only when we observed it. Always ORing a booting arm lets a second
   // caller match after the first claimed running/stopped/… → booting and double-provision.
-  // Stale "suspending" uses the same stamp fence so two recoveries cannot both provision.
+  // Stale "suspending" uses the same stamp fence so two recoveries cannot both provision. The
+  // leases other bots hold on it belong to runs waiting for this recovery, so they do not block
+  // it: nothing uses a computer while it is suspending.
   const claimWhere =
-    existing.state === "booting" || existing.state === "suspending"
+    existing.state === "booting"
       ? {
           state: existing.state,
-          updatedAt: existing.state === "booting" ? reclaimStamp! : suspendStamp!,
-          ...(existing.state === "suspending" ? previousRef : {}),
+          updatedAt: reclaimStamp!,
           ...heldByNobodyElse(bootLease),
         }
-      : {
-          state: existing.state,
-          ...previousRef,
-        };
+      : existing.state === "suspending"
+        ? {
+            state: existing.state,
+            updatedAt: suspendStamp!,
+            ...previousRef,
+          }
+        : {
+            state: existing.state,
+            ...previousRef,
+          };
   // Choose the claim stamp before writing so a concurrent reclaim cannot make us adopt its
   // updatedAt on a follow-up read (which would let our activation overwrite the newer owner).
   // Advance past the observed stamp even when Date.now() equals it (same ms or clock skew);

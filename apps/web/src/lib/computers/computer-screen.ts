@@ -1,4 +1,5 @@
 import { t } from "@lingui/core/macro";
+import type { ComputerScreen } from "@rakazo/contracts";
 import { isLocalhostOrLoopbackIp } from "@rakazo/contracts";
 import { COMPUTER_SCREEN_PATH } from "@rakazo/contracts/content-security-policy";
 import { sliceWellFormed } from "@rakazo/core";
@@ -7,8 +8,30 @@ import { errorText } from "../query/user-error";
 export interface ComputerScreenResult {
   url: string | null;
   /** The server's word that this URL signs in once; absent for a URL that can be loaded again. */
-  singleUseSignIn?: { screen: string };
+  singleUseSignIn?: ComputerScreen["singleUseSignIn"];
   error: string | null;
+}
+
+/** A live session this page's own frame held, and when the page let go of it. */
+export interface LeftScreenSession {
+  id: string;
+  at: number;
+}
+
+/** How long a provider may go on reporting a session this page has already closed. */
+export const LEFT_SCREEN_SESSION_GRACE_MS = 30_000;
+
+/**
+ * Whether loading a sign-in would take the screen from someone else. A session this page closed
+ * a moment ago may still be reported as connected, and is nobody else's.
+ */
+export function screenInUseElsewhere(
+  session: NonNullable<ComputerScreen["singleUseSignIn"]>["session"],
+  left: LeftScreenSession | null,
+  now = Date.now(),
+): boolean {
+  if (!session?.connected) return false;
+  return left?.id !== session.id || now - left.at > LEFT_SCREEN_SESSION_GRACE_MS;
 }
 
 /** Only the latest request for the visible computer may replace its screen or error. */
@@ -41,7 +64,11 @@ export function embeddableScreenUrl(url: string | null): string | null {
     // An embedded desktop is drawn by its Web SDK in a page this server serves. Its one-time login
     // code rides in the fragment so it never reaches a server log.
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      return `${page.origin}${COMPUTER_SCREEN_PATH}#${parsed.searchParams.toString()}`;
+      const params = new URLSearchParams(parsed.searchParams);
+      // The SDK shows its own loading and reconnect text in the app's language.
+      const lang = typeof document === "undefined" ? "" : document.documentElement.lang;
+      if (lang) params.set("lang", lang);
+      return `${page.origin}${COMPUTER_SCREEN_PATH}#${params.toString()}`;
     }
     // The server that served this page proxies /novnc/. Keep the frame on this origin even when the
     // API's WEB_ORIGIN names another host for it (localhost vs 127.0.0.1), as the CSP frames 'self'.
@@ -58,6 +85,17 @@ export function embeddableScreenUrl(url: string | null): string | null {
       return null;
     }
     return parsed.toString();
+  } catch {
+    return url;
+  }
+}
+
+/** The bot panel's small copy of an embedded screen, which streams lighter than the full view. */
+export function previewScreenUrl(url: string): string {
+  try {
+    return new URL(url, window.location.href).pathname === COMPUTER_SCREEN_PATH
+      ? `${url}&preview=1`
+      : url;
   } catch {
     return url;
   }
@@ -159,10 +197,19 @@ export function screenFrameStarted(message: ScreenFrameMessage): boolean {
   return message.rakazoScreen !== "loading";
 }
 
-/** The error a frame report means for the screen, or null while it is fine. */
+/**
+ * The error a frame report means for the screen, or null while it is fine. A frame's own words
+ * never show; a reason the app knows shows in the app's words.
+ */
 export function screenFrameError(message: ScreenFrameMessage, fallback: string): string | null {
   if (message.rakazoScreen !== "failed" && message.rakazoScreen !== "disconnected") return null;
-  return message.rakazoScreen === "disconnected" ? t`The screen connection closed.` : fallback;
+  if (message.rakazoScreen === "disconnected")
+    return message.detail === "taken-elsewhere"
+      ? t`The screen is open in another window`
+      : t`The screen connection closed.`;
+  return message.detail === "sign-in-refused"
+    ? t`The cloud computer refused the sign-in. Check its user in Settings.`
+    : fallback;
 }
 
 /**

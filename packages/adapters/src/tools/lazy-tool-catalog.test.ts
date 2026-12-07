@@ -350,6 +350,30 @@ describe("lazy tool catalog", () => {
     );
   });
 
+  it("lists every name of a large source when asked, though its names do not fit the description", () => {
+    // A desktop gateway: 89 tools in one source, about 3 KB of names.
+    const gateway = Array.from({ length: 89 }, (_, index) => {
+      const name = `desktop-system-tool__operation_number_${String(index).padStart(2, "0")}`;
+      return {
+        name,
+        description: "x".repeat(40),
+        inputSchema: { type: "object", properties: { secretShape: { type: "string" } } },
+        route: { connectorId: "test", resourceId: "gw", toolName: name, catalogGroup: "Desktop" },
+      };
+    });
+    const entries = catalogEntries(gateway);
+    const [search] = lazyCatalogTools("installed", "mcp", "installed", entries);
+    expect(search?.description).toContain("Sources: Desktop (89)");
+    expect(search?.description).not.toContain("operation_number_00");
+
+    const listed = searchCatalog(entries, { group: "Desktop" });
+    expect("names" in listed && listed.names).toHaveLength(89);
+    expect(searchCatalog(entries, {})).toMatchObject({
+      index: [{ group: "Desktop", names: expect.arrayContaining([gateway[88]!.name]) }],
+    });
+    expect(JSON.stringify(listed)).not.toContain("secretShape");
+  });
+
   it("returns a group count when expanding an over-budget source", () => {
     const oversized = Array.from({ length: NAME_INDEX_MAX_NAMES + 5 }, (_, index) => ({
       name: `tool_${index}`,
@@ -475,7 +499,7 @@ describe("lazy tool catalog", () => {
     expect(() => loadCatalogEntry(entries, { id: "missing" })).toThrow(/unknown/i);
   });
 
-  it("does not execute args when JSON Schema is unsupported", async () => {
+  it("does not execute args that break a schema Zod cannot convert", async () => {
     const entries = catalogEntries([
       {
         name: "exotic",
@@ -510,6 +534,58 @@ describe("lazy tool catalog", () => {
 
     await expect(execute()).rejects.toThrow();
     expect(executeResolved).not.toHaveBeenCalled();
+  });
+
+  it("checks schemas with not and if/then that Zod cannot convert", () => {
+    // Shapes from a real MCP gateway: exactly one of two ids, and a field one command needs.
+    const oneId = {
+      type: "object",
+      additionalProperties: false,
+      required: ["conversationId"],
+      properties: {
+        conversationId: { type: "string" },
+        turnId: { type: ["string", "null"] },
+        idempotencyKey: { type: ["string", "null"] },
+      },
+      oneOf: [
+        { not: { required: ["idempotencyKey"] }, required: ["turnId"] },
+        { not: { required: ["turnId"] }, required: ["idempotencyKey"] },
+      ],
+    };
+    const args = { conversationId: "c", turnId: "t" };
+    expect(parseConnectorToolArgs(oneId, args)).toEqual(args);
+    expect(() => parseConnectorToolArgs(oneId, { ...args, idempotencyKey: "k" })).toThrow(
+      /invalid/i,
+    );
+    expect(() => parseConnectorToolArgs(oneId, { conversationId: "c" })).toThrow(/invalid/i);
+
+    const needsIndex = {
+      type: "object",
+      additionalProperties: false,
+      required: ["command"],
+      properties: {
+        command: { enum: ["title", "attributes"] },
+        index: { type: "integer", minimum: 0 },
+      },
+      if: { properties: { command: { const: "attributes" } } },
+      // biome-ignore lint/suspicious/noThenProperty: a JSON Schema keyword, never awaited.
+      then: { required: ["index"] },
+    };
+    expect(parseConnectorToolArgs(needsIndex, { command: "title" })).toEqual({ command: "title" });
+    expect(() => parseConnectorToolArgs(needsIndex, { command: "attributes" })).toThrow(/invalid/i);
+    // A ref the fallback cannot resolve fails closed.
+    expect(() =>
+      parseConnectorToolArgs(
+        {
+          type: "object",
+          properties: { a: { $ref: "https://example.com/a.json" } },
+          if: { required: ["b"] },
+          // biome-ignore lint/suspicious/noThenProperty: a JSON Schema keyword, never awaited.
+          then: { required: ["c"] },
+        },
+        { a: 1 },
+      ),
+    ).toThrow(/invalid/i);
   });
 
   it("validates args against local refs that point inside the schema", () => {

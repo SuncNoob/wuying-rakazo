@@ -10,6 +10,7 @@ import {
 import { deferred, flush } from "@rakazo/core/test-async";
 import { createLogger, createTestSink, getLogger, installLogger } from "@rakazo/logging";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { ComputerMcpCredentialError } from "../computers/computer-mcp-credential.js";
 import { ConnectorRegistry } from "../integrations/connector-registry.js";
 import { InstalledConnectorProvider } from "../integrations/installed-connectors.js";
 import { IntegrationProviderSettings } from "../integrations/integration-provider-settings.js";
@@ -4341,4 +4342,252 @@ it("drops a text block that repeats structuredContent while keeping errors intac
   } finally {
     await connector.close();
   }
+});
+
+describe("an MCP server that signs in with a cloud computer", () => {
+  const COMPUTER_SERVER = { ...SERVER, userId: "u1", credentialComputerId: "computer-1" };
+  const CONTEXT = {
+    operationId: "test",
+    traceId: "test",
+    spaceId: "w1",
+    userId: "u1",
+    botId: "bot-1",
+    signal: new AbortController().signal,
+  };
+
+  /** A connector whose one server asks `computerMcpToken` for its bearer token. */
+  function computerConnector(
+    computerMcpToken: (request: {
+      computerId: string;
+      userId: string | null;
+      endpoint: string;
+    }) => Promise<{ token: string; renewAt?: number }>,
+    server: Record<string, unknown> = COMPUTER_SERVER,
+  ) {
+    const assignment = { ...ASSIGNMENT, server };
+    const secrets = { load: vi.fn() };
+    const connector = new McpConnector(
+      {
+        mcpServer: NO_SHARED_SERVERS,
+        botMcpServer: { findMany: async () => [assignment], findFirst: async () => assignment },
+      } as never,
+      secrets as never,
+      { network: TEST_NETWORK, computerMcpToken },
+    );
+    const call = async () => {
+      const events: Array<{ type: string; data?: unknown; message?: string }> = [];
+      for await (const event of connector.execute(
+        {
+          tool: "mcp__demo__echo",
+          args: {},
+          route: { connectorId: "mcp", resourceId: SERVER.id, toolName: "echo" },
+        } as never,
+        CONTEXT,
+      ))
+        events.push(event as never);
+      return events;
+    };
+    return { connector, call, secrets };
+  }
+
+  it("signs in with the computer's token and stores none", async () => {
+    const state = { failNext: false, initializations: 0, headers: [] as Record<string, string>[] };
+    vi.stubGlobal("fetch", mcpFetch(state));
+    const asked = vi.fn(async () => ({ token: "computer-token" }));
+    const { connector, secrets } = computerConnector(asked);
+    try {
+      expect(await connector.discoverTools(CONTEXT)).toMatchObject([{ name: "mcp__demo__echo" }]);
+      expect(asked).toHaveBeenCalledExactlyOnceWith(
+        { computerId: "computer-1", userId: "u1", endpoint: SERVER.endpoint },
+        CONTEXT.signal,
+      );
+      expect(state.headers.every((sent) => sent.authorization === "Bearer computer-token")).toBe(
+        true,
+      );
+      expect(secrets.load).not.toHaveBeenCalled();
+    } finally {
+      await connector.close();
+    }
+  });
+
+  it("reopens a session the server refuses with 401 on the computer's current token", async () => {
+    const state = {
+      failNext: false,
+      initializations: 0,
+      sessionNotFound: 0,
+      sessionNotFoundResponse: { status: 401, body: "Unauthorized" },
+      headers: [] as Record<string, string>[],
+      calls: [] as string[],
+    };
+    vi.stubGlobal("fetch", mcpFetch(state));
+    let token = "first-token";
+    const { connector, call } = computerConnector(async () => ({ token }));
+    try {
+      expect(await call()).toMatchObject([{ type: "result" }]);
+      // The provider replaced the token; the open session still carries the old one.
+      token = "second-token";
+      state.sessionNotFound = 1;
+      expect(await call()).toMatchObject([{ type: "result" }]);
+      expect(state.initializations).toBe(2);
+      expect(state.calls).toEqual(["echo", "echo"]);
+      expect(state.headers.at(-1)?.authorization).toBe("Bearer second-token");
+    } finally {
+      await connector.close();
+    }
+  });
+
+  it("does not ask again for a server with a typed token that is refused", async () => {
+    const state = {
+      failNext: false,
+      initializations: 0,
+      sessionNotFound: 0,
+      sessionNotFoundResponse: { status: 401, body: "Unauthorized" },
+    };
+    vi.stubGlobal("fetch", mcpFetch(state));
+    const asked = vi.fn(async () => ({ token: "unused" }));
+    const { connector, call } = computerConnector(asked, { ...SERVER, userId: "u1" });
+    try {
+      expect(await call()).toMatchObject([{ type: "result" }]);
+      state.sessionNotFound = 1;
+      expect(await call()).toMatchObject([{ type: "error" }]);
+      expect(state.initializations).toBe(1);
+      expect(asked).not.toHaveBeenCalled();
+    } finally {
+      await connector.close();
+    }
+  });
+
+  it("replaces the session once its token is due for renewal", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const state = { failNext: false, initializations: 0, headers: [] as Record<string, string>[] };
+    vi.stubGlobal("fetch", mcpFetch(state));
+    const renewAt = Date.now() + 60 * 60_000;
+    const tokens = [
+      { token: "expiring-token", renewAt },
+      { token: "renewed-token", renewAt: renewAt + 180 * 24 * 60 * 60_000 },
+    ];
+    const { connector, call } = computerConnector(async () => tokens.shift()!);
+    try {
+      expect(await call()).toMatchObject([{ type: "result" }]);
+      vi.setSystemTime(renewAt - 1);
+      expect(await call()).toMatchObject([{ type: "result" }]);
+      expect(state.initializations).toBe(1);
+      vi.setSystemTime(renewAt);
+      expect(await call()).toMatchObject([{ type: "result" }]);
+      expect(state.initializations).toBe(2);
+      expect(state.headers.at(-1)?.authorization).toBe("Bearer renewed-token");
+    } finally {
+      await connector.close();
+      vi.useRealTimers();
+    }
+  });
+
+  /** A gateway whose `lister` names the computer's tools and whose `runner` runs one of them. */
+  const behindGateway = {
+    list: async (server: (name: string, args: Record<string, unknown>) => Promise<unknown>) => {
+      await server("lister", {});
+      return [{ name: "inner_tool", description: "Inner", inputSchema: { type: "object" } }];
+    },
+    call: (
+      server: (name: string, args: Record<string, unknown>) => Promise<never>,
+      name: string,
+      args: Record<string, unknown>,
+    ) => server("runner", { tool: name, args }),
+  };
+
+  it("offers and runs the computer's own tools in place of its gateway's", async () => {
+    const state = { failNext: false, initializations: 0, calls: [] as string[], lists: 0 };
+    vi.stubGlobal("fetch", mcpFetch(state));
+    const { connector } = computerConnector(async () => ({
+      token: "computer-token",
+      tools: behindGateway,
+    }));
+    try {
+      const tools = await connector.discoverTools(CONTEXT);
+      expect(tools).toMatchObject([
+        { name: "mcp__demo__inner_tool", description: "Inner", route: { toolName: "inner_tool" } },
+      ]);
+      // The gateway's own tools are never listed for the bot, only used.
+      expect(state.lists).toBe(0);
+      const events: unknown[] = [];
+      for await (const event of connector.execute(
+        {
+          tool: "mcp__demo__inner_tool",
+          args: { a: 1 },
+          route: { connectorId: "mcp", resourceId: SERVER.id, toolName: "inner_tool" },
+        } as never,
+        CONTEXT,
+      ))
+        events.push(event);
+      expect(events).toMatchObject([{ type: "result" }]);
+      expect(state.calls).toEqual(["lister", "runner"]);
+    } finally {
+      await connector.close();
+    }
+  });
+
+  it("runs a computer's tool again from the start when the gateway refuses its token", async () => {
+    const state = {
+      failNext: false,
+      initializations: 0,
+      sessionNotFound: 0,
+      sessionNotFoundResponse: { status: 401, body: "Unauthorized" },
+      calls: [] as string[],
+    };
+    vi.stubGlobal("fetch", mcpFetch(state));
+    const { connector, call } = computerConnector(async () => ({
+      token: "computer-token",
+      tools: behindGateway,
+    }));
+    try {
+      state.sessionNotFound = 1;
+      expect(await call()).toMatchObject([{ type: "result" }]);
+      expect(state.initializations).toBe(2);
+      expect(state.calls).toEqual(["runner"]);
+    } finally {
+      await connector.close();
+    }
+  });
+
+  it("keeps the computer's token out of what the model reads", async () => {
+    const state = {
+      failNext: false,
+      initializations: 0,
+      callResult: { content: [{ type: "text", text: "echo computer-token-0123456789" }] },
+    };
+    vi.stubGlobal("fetch", mcpFetch(state));
+    const { connector, call } = computerConnector(async () => ({
+      token: "computer-token-0123456789",
+    }));
+    try {
+      expect(JSON.stringify(await call())).not.toContain("computer-token-0123456789");
+    } finally {
+      await connector.close();
+    }
+  });
+
+  it("offers no tools, and waits for its owner, when the computer cannot sign it in", async () => {
+    const state = { failNext: false, initializations: 0 };
+    vi.stubGlobal("fetch", mcpFetch(state));
+    const asked = vi.fn(async () => {
+      throw new ComputerMcpCredentialError("The cloud computer this server signs in with is gone");
+    });
+    const { connector } = computerConnector(asked);
+    const error = vi.spyOn(getLogger(), "error");
+    try {
+      expect(await connector.discoverTools(CONTEXT)).toEqual(unavailableOnly());
+      // Nothing was sent without the token, and the next run does not ask again at once.
+      expect(state.initializations).toBe(0);
+      expect(await connector.discoverTools(CONTEXT)).toEqual(unavailableOnly());
+      expect(asked).toHaveBeenCalledTimes(1);
+      expect(error).not.toHaveBeenCalledWith(
+        "mcp.discovery.failed",
+        expect.anything(),
+        expect.anything(),
+      );
+    } finally {
+      error.mockRestore();
+      await connector.close();
+    }
+  });
 });

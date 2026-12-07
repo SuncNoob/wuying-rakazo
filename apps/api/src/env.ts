@@ -9,6 +9,7 @@ import {
   absoluteHttpOrigin,
   apnsVoipConfig,
   autoReviewMinConfidence,
+  deploymentHiddenFeatures,
   deploymentLabsFromEnv,
   inboundOrigin,
   liveModelCatalogEnabled,
@@ -87,6 +88,10 @@ export interface AppEnv extends MessagingEnvironmentValues {
   clientIpHeader: string;
   signupsEnabled: string | undefined;
   signupAllowlist: string | undefined;
+  /** Accounts this deployment takes before sign-up closes; unset means no limit. */
+  maxUsers?: number;
+  /** People using the app at once before someone new waits; unset means no limit. */
+  maxOnlineUsers?: number;
   encryptionKey: string;
   contentEncryption: boolean;
   dataDir: string;
@@ -100,6 +105,8 @@ export interface AppEnv extends MessagingEnvironmentValues {
   computerSettingsEnabled: boolean;
   /** Operator menu links that frame a same-origin page (RAKAZO_NAV_LINKS). */
   navLinks?: NavLink[];
+  /** Entries this deployment hides from its apps (RAKAZO_HIDDEN_FEATURES). */
+  hiddenFeatures: string[];
   /** Verified accounts that review plugin submissions, add stdio MCP servers, and grant access
    * (RAKAZO_ADMIN_EMAILS), lowercased. */
   adminEmails: string[];
@@ -306,6 +313,8 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     clientIpHeader: optional(source.CLIENT_IP_HEADER)?.toLowerCase() ?? "x-forwarded-for",
     signupsEnabled: source.SIGNUPS_ENABLED,
     signupAllowlist: source.SIGNUP_ALLOWLIST,
+    maxUsers: positiveLimit(source.RAKAZO_MAX_USERS),
+    maxOnlineUsers: positiveLimit(source.RAKAZO_MAX_ONLINE_USERS),
     encryptionKey: resolveEncryptionKey(source),
     contentEncryption: resolveContentEncryption(source),
     dataDir: source.DATA_DIR ?? "./data",
@@ -314,6 +323,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     userDevicesEnabled: parseEnvFlag("USER_DEVICES_ENABLED", source.USER_DEVICES_ENABLED, true),
     computerSettingsEnabled: source.COMPUTER_SETTINGS_ENABLED === "true",
     navLinks: parseNavLinks(source.RAKAZO_NAV_LINKS),
+    hiddenFeatures: deploymentHiddenFeatures(source),
     adminEmails: list(source.RAKAZO_ADMIN_EMAILS).map((email) => email.toLowerCase()),
     creditCodes: parseCreditCodes(source.CREDIT_CODES),
     ...phoneCallSettings(source),
@@ -494,6 +504,11 @@ function androidCertFingerprints(value: string | undefined): string[] {
     }
     return hex.toUpperCase().match(/../g)!.join(":");
   });
+}
+
+function positiveLimit(value: string | undefined) {
+  const parsed = Number.parseInt(value ?? "", 10);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
 }
 
 function demoAccountFromEnv(source: NodeJS.ProcessEnv) {

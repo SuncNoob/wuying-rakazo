@@ -31,6 +31,7 @@ import { lazyComponent } from "../../../lib/platform/preload-recovery";
 import { useSpaceQueries } from "../../../lib/query/query";
 import { errorText } from "../../../lib/query/user-error";
 import { ROUTINE_PREVIEW_COUNT, RoutineList } from "../../routines/RoutineList";
+import { CloudComputerPicker } from "../computers/cloud-computer-picker";
 import { AvatarStudioPopover } from "./avatar-studio-popover";
 import {
   DescriptionGroup,
@@ -71,6 +72,7 @@ export type BotPanelView = "settings" | "routines" | "pages";
  */
 export function BotSettings({
   bot,
+  onChooseCloudComputer,
   view = "settings",
   onViewChange,
   onClose,
@@ -82,6 +84,8 @@ export function BotSettings({
   focusModel = 0,
 }: {
   bot: Bot;
+  /** Moves the bot to another cloud computer, or back to the default with null. */
+  onChooseCloudComputer?: (cloudComputerId: string | null) => Promise<void>;
   view?: BotPanelView;
   onViewChange?: (view: BotPanelView) => void;
   onClose?: () => void;
@@ -596,7 +600,14 @@ export function BotSettings({
         </div>
         <div className="space-y-6">
           {computer ? (
-            <PanelSection label={<Trans>Computer</Trans>}>{computer}</PanelSection>
+            <PanelSection label={<Trans>Computer</Trans>}>
+              {computer}
+              {/* Under the screen it changes. A Private Computer is the bot's own machine, never a
+                  shared cloud computer. */}
+              {onChooseCloudComputer && bot.computerMode === "team" ? (
+                <CloudComputerPicker bot={bot} onChoose={onChooseCloudComputer} />
+              ) : null}
+            </PanelSection>
           ) : null}
           {routines ? (
             <PanelSection

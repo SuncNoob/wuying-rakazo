@@ -3,7 +3,7 @@ import { getLogger } from "@rakazo/logging";
 import { isToolPauseResult } from "../../approvals/approval-effect.js";
 import { returnBotMessageOutcome } from "../../messaging/bot-messages.js";
 import { clearRoutineBackoff } from "../../routines/routine-backoff.js";
-import { connectorStepNames } from "../../runtime/pi/tools/pi-runtime-tools.js";
+import { connectorStepNames, toolStepDetail } from "../../runtime/pi/tools/pi-runtime-tools.js";
 import type { RunContext } from "../assembly/run-context.js";
 import { publishMessage, redactBlocks } from "../assembly/run-messages.js";
 import {
@@ -19,6 +19,7 @@ import {
   tryFlushPendingTools,
   withReplyToolOutcomes,
 } from "../lifecycle/run-progress.js";
+import { MID_TURN_PROGRESS_MIN_TURN_AGE_MS } from "../lifecycle/user-progress.js";
 import { applyTool } from "../tools/run-tools.js";
 import type { RuntimeEvent } from "./run-turn.js";
 import {
@@ -26,6 +27,7 @@ import {
   logLoopGuardStop,
   toolCompletionFromResult,
   toolCompletionOutcome,
+  toolFailureLine,
 } from "./tool-completion-audit.js";
 import {
   advanceOverLimitActionCalls,
@@ -59,11 +61,17 @@ function showToolStep(ctx: RunContext, event: RuntimeEvent<"tool">) {
     });
     if (early) keepToolStepResult(reply, early, ctx.secrets);
   }
+  // A connector's step names already say what it did; any other call says so in one line.
+  const detail =
+    stepNames.length > 0
+      ? undefined
+      : toolStepDetail(event.name, event.args, (name) => ctx.tools.connector.get(name));
   reply.toolCalls.push(
     ...callSteps.map((name) => ({
       label: humanizeToolName(name),
       executionId: event.executionId,
       ...(ownStep ? { tool: event.name } : {}),
+      ...(detail ? { detail } : {}),
     })),
   );
 }
@@ -78,11 +86,16 @@ export async function onToolCalled(ctx: RunContext, event: RuntimeEvent<"tool">)
   // The call a paused turn resumes on already shows as a step in the reply it saved.
   if (!reply.toolCalls.some((call) => call.executionId === event.executionId))
     showToolStep(ctx, event);
+  // A file put in the chat while long work goes on is a result to judge, and what the bot wrote
+  // before it says what it shows.
+  const explainsFile =
+    event.name === "attach_file" &&
+    Date.now() - reply.turnStartedAtMs >= MID_TURN_PROGRESS_MIN_TURN_AGE_MS;
   // Text before ask_user stays pending: the run pauses next, and the question needs it.
   const heldNote =
     event.name === "message_user" || event.name === "ask_user"
       ? undefined
-      : await publishMidTurnNarration(ctx);
+      : await publishMidTurnNarration(ctx, explainsFile);
   // A step without a note of its own replaces the earlier one in the live view, so its status
   // lines show again.
   if (!heldNote) reply.narrationStatusShowing = false;
@@ -146,21 +159,21 @@ export async function onToolCalled(ctx: RunContext, event: RuntimeEvent<"tool">)
     const outcome = toolCompletionOutcome(completion);
     if (outcome) reply.toolOutcomes.set(event.executionId, outcome);
     keepToolStepResult(reply, completion, ctx.secrets);
+    const failure = toolFailureLine(completion, ctx.secrets);
+    if (failure) reply.toolFailures.set(event.executionId, failure);
     await appendToolCompletionAudit(deps, audit, completion, ctx.secrets);
     return isToolPauseResult(result);
   } catch (error) {
     reply.toolOutcomes.set(event.executionId, "failed");
-    await appendToolCompletionAudit(
-      deps,
-      audit,
-      {
-        name: event.name,
-        executionId: event.executionId,
-        durationMs: Date.now() - startedAt,
-        error,
-      },
-      ctx.secrets,
-    );
+    const completion = {
+      name: event.name,
+      executionId: event.executionId,
+      durationMs: Date.now() - startedAt,
+      error,
+    };
+    const failure = toolFailureLine(completion, ctx.secrets);
+    if (failure) reply.toolFailures.set(event.executionId, failure);
+    await appendToolCompletionAudit(deps, audit, completion, ctx.secrets);
     throw error;
   }
 }

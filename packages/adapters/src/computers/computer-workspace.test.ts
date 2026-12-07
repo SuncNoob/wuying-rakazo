@@ -21,12 +21,13 @@ import type {
   WorkspaceExportLimits,
 } from "@rakazo/adapter-kit";
 import { SandboxDamagedError, WorkspaceTooLargeError } from "@rakazo/adapter-kit";
-import { flush } from "@rakazo/core/test-async";
+import { deferred, flush } from "@rakazo/core/test-async";
 import type { PrismaClient } from "@rakazo/db";
 import * as Logging from "@rakazo/logging";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeSandboxProvider } from "../providers/computer/fake/fake-sandbox.js";
 import { LocalAgentHomeStore } from "../storage/home.js";
+import { EXECUTION_LEASE_MS } from "./computer-lifecycle.js";
 import {
   checkpointAndStopComputer,
   checkpointComputerWorkspace,
@@ -35,12 +36,14 @@ import {
   ensureComputerWorkspaceLayout,
   PORTABLE_TRANSFER_BATCH_BYTES,
   PortableFileBatcher,
+  RUN_SAVE_CLAIM_MS,
   removeComputerWorkspaceDirectories,
   removeDeletedBotWorkspaces,
   restoreComputerWorkspace,
   shouldSkipPortableWorkspaceFile,
   teamBrowserProfileName,
   WORKSPACE_SAVE_LIMITS,
+  WorkspaceSaveTimedOutError,
 } from "./computer-workspace.js";
 
 const context = {
@@ -374,6 +377,8 @@ describe("mounted Kubernetes homes", () => {
 });
 
 describe("Team run checkpoints", () => {
+  const losesDisk = { describe: () => ({ capabilities: { persistentHome: false } }) };
+
   it("keeps a mounted team home running while recording a checkpoint", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "rakazo-mounted-checkpoint-"));
     roots.push(root);
@@ -409,7 +414,7 @@ describe("Team run checkpoints", () => {
     const exportWorkspace = vi.fn();
     const updateMany = vi.fn().mockResolvedValue({ count: 0 });
     const deps = {
-      sandbox: { exportWorkspace },
+      sandbox: { ...losesDisk, exportWorkspace },
       home: {},
       prisma: {
         computer: {
@@ -440,6 +445,27 @@ describe("Team run checkpoints", () => {
     );
   });
 
+  it("leaves a shared home on a computer that keeps its own disk for the idle save", async () => {
+    const exportWorkspace = vi.fn();
+    const updateMany = vi.fn();
+    const deps = {
+      sandbox: { describe: () => ({ capabilities: { persistentHome: true } }), exportWorkspace },
+      home: {},
+      prisma: { computer: { updateMany } },
+    };
+    await expect(
+      checkpointRunComputerWorkspace(
+        deps as never,
+        { id: "team", homeKey: "team", scope: "team", spaceId: "workspace-1" },
+        { id: "remote", providerRef: "remote", kind: "boat", botId: "team" },
+        { ...context, botId: "writer", screenLeaseId: "run-a:2" },
+      ),
+    ).resolves.toBeUndefined();
+    // Nothing claims the computer, so the other bots on it keep working.
+    expect(updateMany).not.toHaveBeenCalled();
+    expect(exportWorkspace).not.toHaveBeenCalled();
+  });
+
   it("restores the running state when an exclusive remote export fails", async () => {
     const { checkpointRunComputerWorkspace } = await import("./computer-workspace.js");
     const updateMany = vi.fn().mockResolvedValue({ count: 1 });
@@ -448,7 +474,7 @@ describe("Team run checkpoints", () => {
       yield { path: "unreachable", content: new Uint8Array() };
     });
     const deps = {
-      sandbox: { exportWorkspace },
+      sandbox: { ...losesDisk, exportWorkspace },
       home: {},
       prisma: {
         computer: {
@@ -473,6 +499,102 @@ describe("Team run checkpoints", () => {
       where: { id: "team", providerRef: "remote", state: "suspending" },
       data: { state: "running" },
     });
+  });
+
+  it("gives the computer back when the save outlasts its bound", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const commit = vi.fn();
+    const exporting = deferred();
+    const release = deferred();
+    // A provider that neither answers nor notices that the save was cancelled.
+    const exportWorkspace = vi.fn(async function* () {
+      exporting.resolve();
+      await release.promise;
+      yield { path: "notes.txt", content: new Uint8Array([1]) };
+    });
+    const deps = {
+      sandbox: { ...losesDisk, exportWorkspace },
+      home: { commit },
+      prisma: {
+        computer: {
+          updateMany,
+          findFirst: async () => ({ state: "running", restorePending: false, screenGeneration: 0 }),
+        },
+        botDeletion: { findMany: async () => [] },
+      },
+    };
+    try {
+      const saved = checkpointRunComputerWorkspace(
+        deps as never,
+        { id: "team", homeKey: "team", scope: "team", spaceId: "workspace-1" },
+        { id: "remote", providerRef: "remote", kind: "boat", botId: "team" },
+        { ...context, botId: "writer", screenLeaseId: "run-a:2" },
+      );
+      const outcome = expect(saved).rejects.toBeInstanceOf(WorkspaceSaveTimedOutError);
+      await exporting.promise;
+      await vi.advanceTimersByTimeAsync(RUN_SAVE_CLAIM_MS - 1);
+      expect(updateMany).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(1);
+      await outcome;
+      expect(updateMany).toHaveBeenCalledTimes(2);
+      expect(updateMany).toHaveBeenLastCalledWith({
+        where: { id: "team", providerRef: "remote", state: "suspending" },
+        data: { state: "running" },
+      });
+      // Whatever the provider hands over after the deadline is not stored.
+      vi.useRealTimers();
+      release.resolve();
+      await vi.waitFor(() => expect(exportWorkspace.mock.results[0]?.type).toBe("return"));
+      await flush();
+      expect(commit).not.toHaveBeenCalled();
+      expect(updateMany).toHaveBeenCalledTimes(2);
+    } finally {
+      release.resolve();
+      vi.useRealTimers();
+    }
+  });
+
+  it("records the revision and gives the computer back whatever the row's stamp is", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "rakazo-claimed-checkpoint-"));
+    roots.push(root);
+    const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const deps = {
+      sandbox: {
+        ...losesDisk,
+        exportWorkspace: async function* () {
+          yield { path: "notes.txt", content: new Uint8Array([1]) };
+        },
+      },
+      home: { commit: vi.fn(async () => "rev-1") },
+      prisma: {
+        computer: {
+          updateMany,
+          findFirst: async () => ({ state: "running", restorePending: false, screenGeneration: 0 }),
+        },
+        botDeletion: { findMany: async () => [] },
+      },
+    };
+    await expect(
+      checkpointRunComputerWorkspace(
+        deps as never,
+        { id: "team", homeKey: "team", scope: "team", spaceId: "workspace-1" },
+        { id: "remote", providerRef: "remote", kind: "boat", botId: "team" },
+        { ...context, botId: "writer", screenLeaseId: "run-a:2" },
+      ),
+    ).resolves.toBe("rev-1");
+    // Neither write names the row's stamp: a person's hold on the screen renews every few
+    // seconds and moves it, and a save that then could not give the computer back would leave
+    // it held for good.
+    const claim = { id: "team", providerRef: "remote", state: "suspending" };
+    expect(updateMany.mock.calls.slice(1)).toEqual([
+      [{ where: claim, data: { homeRevision: "rev-1", homeRevisionAt: expect.any(Date) } }],
+      [{ where: claim, data: { state: "running" } }],
+    ]);
+  });
+
+  it("keeps a run's save shorter than the age at which its claim counts as abandoned", () => {
+    expect(RUN_SAVE_CLAIM_MS).toBeLessThan(EXECUTION_LEASE_MS);
   });
 });
 

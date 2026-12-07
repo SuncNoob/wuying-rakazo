@@ -25,6 +25,7 @@ import {
   serverSecretOwner,
 } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
+import { mcpCredentialComputer } from "../computers/computer-provider-config.js";
 import {
   checkMcpSignInCard,
   queueMcpConnectedRun,
@@ -171,7 +172,19 @@ export function mcpRoutes(ctx: RouterContext) {
       ? await managedOrganizationId(deps.prisma, actor)
       : undefined;
     if (organizationId === null) throw new OrganizationAdminRequiredError();
-    const stored = await prepareMcpServer(actor, config);
+    const credentialComputerId =
+      "credentialComputerId" in config && config.credentialComputerId
+        ? await mcpCredentialComputer(deps, actor, {
+            id: config.credentialComputerId,
+            endpoint: config.endpoint,
+            organization: Boolean(organizationId),
+          })
+        : undefined;
+    // The computer's token is asked for on every connect, so a typed one is not stored beside it.
+    const stored = await prepareMcpServer(
+      actor,
+      credentialComputerId ? { ...config, secret: undefined } : config,
+    );
     // A refused save drops the credential stored for it.
     const row = await persistPreparedSecret(deps.prisma, deps.secrets, stored ?? undefined, () =>
       deps.prisma.$transaction(async (tx) => {
@@ -180,6 +193,7 @@ export function mcpRoutes(ctx: RouterContext) {
           everywhere: true,
           allBots: !botIds,
           ...(organizationId ? { organizationId } : {}),
+          credentialComputerId,
         });
         // A new server has no assignments, so choosing reopens no cards.
         if (botIds) await chooseMcpServerBots(tx, actor, row.id, botIds);
@@ -279,11 +293,38 @@ export function mcpRoutes(ctx: RouterContext) {
       } else if (existing.transport === "stdio") {
         await assertMcpStdioAdmin(actor, deps);
       }
+      // Left out, the computer the server signs in with stays, unless the server moved, its
+      // credential was cleared or a token was typed in its place. One named again on a server
+      // that did not move is not checked again, so a member who could no longer attach it can
+      // still change the server's other settings.
+      const requestedComputer =
+        "credentialComputerId" in config ? config.credentialComputerId : undefined;
+      const credentialComputerId =
+        config.transport === "stdio"
+          ? null
+          : requestedComputer !== undefined
+            ? requestedComputer
+            : endpointChanged ||
+                config.secret ||
+                ("clearCredential" in config && config.clearCredential)
+              ? null
+              : existing.credentialComputerId;
+      if (
+        credentialComputerId &&
+        nextEndpoint &&
+        (credentialComputerId !== existing.credentialComputerId || endpointChanged)
+      )
+        await mcpCredentialComputer(deps, actor, {
+          id: credentialComputerId,
+          endpoint: nextEndpoint,
+          organization: Boolean(existing.organizationId),
+        });
       existingMaterial.args ??= legacyMcpArgs(existing.args);
       const built = buildMcpUpdateMaterial(existingMaterial, config, {
         clearOAuth: endpointChanged,
         endpointChanged,
         commandChanged: existing.command !== ("command" in config ? config.command : null),
+        dropSecret: Boolean(credentialComputerId),
       });
       // A malformed credential must not stay attached to a new endpoint.
       const update: typeof built =
@@ -404,6 +445,7 @@ export function mcpRoutes(ctx: RouterContext) {
                 : {}) as Prisma.InputJsonValue,
               enabled: config.enabled,
               verbatimResults: config.verbatimResults,
+              credentialComputerId,
               // An organization's server is for every agent.
               ...(access && !current.organizationId ? { allBots: access.allBots } : {}),
               revision: { increment: 1 },

@@ -598,6 +598,28 @@ async function readBoundedJson(
   }
 }
 
+/** The short reason a server's JSON error body gives for a refused probe, without the key sent. */
+async function refusalReason(
+  response: Response,
+  apiKey: string | undefined,
+  opts?: { catalogProbe?: boolean },
+): Promise<string> {
+  const body = (await readBoundedJson(response, opts).catch(() => null)) as Record<
+    string,
+    unknown
+  > | null;
+  const error = body?.error;
+  const reason =
+    typeof error === "string"
+      ? error
+      : error && typeof error === "object"
+        ? ((error as Record<string, unknown>).message ?? (error as Record<string, unknown>).code)
+        : body?.message;
+  if (typeof reason !== "string") return "";
+  const key = apiKey?.trim();
+  const text = (key ? reason.replaceAll(key, "[redacted]") : reason).replace(/\s+/g, " ").trim();
+  return text.length > 160 ? `${text.slice(0, 159)}…` : text;
+}
 /**
  * Hosted services whose model list answers without a key, by host: an authenticated endpoint on
  * the same host that refuses a missing or bad key.
@@ -744,9 +766,12 @@ async function listOpenAiCompatibleModels(
         );
       }
       if (!response.ok) {
-        await response.body?.cancel().catch(() => undefined);
+        // The first answer says why a connection is refused; a later page's is only released.
+        let reason = "";
+        if (ids.length === 0) reason = await refusalReason(response, input.apiKey, opts);
+        else await bestEffort("release a refused model list page", response.body?.cancel());
         throw new ConnectionSetupError(
-          `Model server returned ${response.status}. ${OPENAI_COMPAT_PROBE_HAND_FILL_HINT}`,
+          `Model server returned ${response.status}${reason ? ` (${reason})` : ""}. ${OPENAI_COMPAT_PROBE_HAND_FILL_HINT}`,
         );
       }
       const body = await overTransport(readBoundedJson(response, opts));

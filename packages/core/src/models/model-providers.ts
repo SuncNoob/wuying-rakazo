@@ -75,6 +75,8 @@ export function clampCatalogThinkingLevel(
 export const MODEL_SUBSCRIPTION_NAMES = ["ChatGPT", "Claude"] as const;
 
 export const POPULAR_MODEL_PROVIDER_IDS = [
+  // Takes any gateway's address and token, so it is the one choice that always applies.
+  OPENAI_COMPATIBLE_PROVIDER_ID,
   "openai-codex",
   "anthropic",
   "openai",
@@ -85,7 +87,10 @@ export const POPULAR_MODEL_PROVIDER_IDS = [
 const DEFAULT_PROVIDER_COUNT = POPULAR_MODEL_PROVIDER_IDS.length;
 const POPULAR_MODEL_PROVIDER_IDS_LIST: readonly string[] = POPULAR_MODEL_PROVIDER_IDS;
 
-/** Popular providers in curated order, then the rest by name. */
+/**
+ * Popular providers in curated order, then the rest by name. A hosted compatible service shares
+ * the compatible provider's id; give it no id so it stays with the rest.
+ */
 export function popularModelProvidersFirst<T>(
   items: readonly T[],
   providerId: (item: T) => string,

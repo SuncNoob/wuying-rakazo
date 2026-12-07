@@ -1157,7 +1157,7 @@ describe("createMessagingInboundHandler DM routing", () => {
     expect(deps.sendUserMessage).not.toHaveBeenCalled();
   });
 
-  it("tells the sender when a file is too large or of a type the bot cannot take", async () => {
+  it("tells the sender when a file is too large", async () => {
     const fetch = vi.fn(async () => new Uint8Array([1]));
     const storeAttachment: NonNullable<MessagingInboundDeps["storeAttachment"]> = ({
       spaceId,
@@ -1177,10 +1177,7 @@ describe("createMessagingInboundHandler DM routing", () => {
     await createMessagingInboundHandler(deps)({
       ...dmEvent,
       content: "",
-      attachments: [
-        { name: "big.mov", mimeType: "video/quicktime", size: 11, fetch },
-        { name: "setup.exe", mimeType: "application/x-msdownload", size: 1, fetch },
-      ],
+      attachments: [{ name: "big.mov", mimeType: "video/quicktime", size: 11, fetch }],
     });
     await settled(deps);
 
@@ -1190,7 +1187,7 @@ describe("createMessagingInboundHandler DM routing", () => {
         blocks: [
           {
             kind: "text",
-            text: "[file: big.mov (unavailable: too large)]\n[file: setup.exe (unavailable: unsupported type)]",
+            text: "[file: big.mov (unavailable: too large)]",
           },
         ],
       }),

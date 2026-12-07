@@ -1,6 +1,9 @@
 import { DEFAULT_COMPUTER_SCREEN } from "@rakazo/core";
 import type { ComputerProviderDefinition } from "../../../computers/computer-provider-descriptor.js";
 
+/** Wuying's own MCP gateway, the same address for every desktop. */
+export const WUYING_MCP_URL = "https://mcp.wuying.aliyun.com/mcp";
+
 export const wuyingComputer: ComputerProviderDefinition = {
   capabilities: {
     terminal: false,
@@ -18,8 +21,8 @@ export const wuyingComputer: ComputerProviderDefinition = {
     wuyingRegionId: { name: "WUYING_REGION_ID" },
     wuyingDesktopId: { name: "WUYING_DESKTOP_ID", required: true },
     wuyingEndUserId: { name: "WUYING_END_USER_ID", required: true },
-    wuyingMcpUrl: { name: "WUYING_MCP_URL", required: true },
-    wuyingMcpToken: { name: "WUYING_MCP_TOKEN", required: true },
+    wuyingMcpUrl: { name: "WUYING_MCP_URL" },
+    wuyingMcpToken: { name: "WUYING_MCP_TOKEN" },
   },
   settings: {
     displayName: "Wuying",
@@ -35,13 +38,21 @@ export const wuyingComputer: ComputerProviderDefinition = {
         label: "AccessKey secret",
         kind: "secret",
       },
-      { key: "mcpUrl", option: "wuyingMcpUrl", label: "MCP gateway URL", kind: "url" },
+      // Wuying's own gateway and a token issued for the end user replaced these two.
+      {
+        key: "mcpUrl",
+        option: "wuyingMcpUrl",
+        label: "MCP gateway URL",
+        kind: "url",
+        retired: true,
+      },
       {
         key: "mcpToken",
         option: "wuyingMcpToken",
         label: "MCP token",
         kind: "secret",
         destination: "mcpUrl",
+        retired: true,
       },
     ],
     validate(values) {
@@ -49,7 +60,7 @@ export const wuyingComputer: ComputerProviderDefinition = {
         throw new Error("Invalid region");
     },
     async verifyConnection(values, signal) {
-      const [{ WuyingOpenApi }, { WuyingMcpTools }] = await Promise.all([
+      const [{ WuyingOpenApi }, { wuyingGateway, detectWuyingPlatform }] = await Promise.all([
         import("./wuying-openapi.js"),
         import("./wuying-sandbox.js"),
       ]);
@@ -59,19 +70,42 @@ export const wuyingComputer: ComputerProviderDefinition = {
         regionId: values.regionId || "cn-hangzhou",
         desktopId: values.desktopId!,
         endUserId: values.endUserId!,
-        mcpUrl: values.mcpUrl!,
-        mcpToken: values.mcpToken!,
       };
       const control = new WuyingOpenApi(settings);
       const status = await control.desktopStatus(settings.desktopId, signal);
       if (status === null) throw new Error("Desktop unavailable");
       await control.authCode(settings.endUserId, signal);
+      // The same question a computer asks first, so a desktop it could not use fails here.
+      // Either way the end user's gateway token is read, and issued when there is none.
       if (status === "Running")
-        await new WuyingMcpTools({ url: settings.mcpUrl, token: settings.mcpToken }).call(
-          "env_get",
-          { name: "USERPROFILE" },
-          signal,
-        );
+        await detectWuyingPlatform(wuyingGateway(settings, control), signal);
+      else await control.gatewayToken(settings.desktopId, settings.endUserId, signal);
+    },
+    mcpGateway: {
+      endpoint: WUYING_MCP_URL,
+      async token(values, signal) {
+        const { WuyingOpenApi } = await import("./wuying-openapi.js");
+        const control = new WuyingOpenApi({
+          accessKeyId: values.accessKeyId!,
+          accessKeySecret: values.accessKeySecret!,
+          regionId: values.regionId || "cn-hangzhou",
+        });
+        return control.gatewayToken(values.desktopId!, values.endUserId!, signal);
+      },
+      // The gateway's own tools only list and run the desktop's, so bots get the desktop's.
+      tools(values) {
+        const desktopId = values.desktopId!;
+        return {
+          async list(gateway, signal) {
+            const { listWuyingDesktopTools } = await import("./wuying-gateway.js");
+            return listWuyingDesktopTools(gateway, desktopId, signal);
+          },
+          async call(gateway, name, args, signal) {
+            const { callWuyingDesktopTool } = await import("./wuying-gateway.js");
+            return callWuyingDesktopTool(gateway, desktopId, name, args, signal);
+          },
+        };
+      },
     },
   },
   async create(opts) {
@@ -82,8 +116,8 @@ export const wuyingComputer: ComputerProviderDefinition = {
       regionId: opts.wuyingRegionId,
       desktopId: opts.wuyingDesktopId!,
       endUserId: opts.wuyingEndUserId!,
-      mcpUrl: opts.wuyingMcpUrl!,
-      mcpToken: opts.wuyingMcpToken!,
+      mcpUrl: opts.wuyingMcpUrl,
+      mcpToken: opts.wuyingMcpToken,
       referenceInUse: opts.referenceInUse,
     });
   },

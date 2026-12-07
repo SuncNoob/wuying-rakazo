@@ -1,6 +1,7 @@
 import type { Message } from "@earendil-works/pi-ai";
 import { modelImageLimitError } from "@rakazo/core";
 import {
+  IMAGE_FILE_REMOVED_NOTE,
   SCREENSHOT_REMOVED_NOTE,
   STALE_PAGE_STATE_NOTE,
   TOOL_IMAGE_REMOVED_NOTE,
@@ -77,7 +78,8 @@ function textLength(message: ToolResultMessage): number {
  * run's transcript; between rebuilds they accumulate up to the model's limit, so a rebuild keeps
  * at most the default two to leave room for more. An older one keeps its result text and gains a
  * one-line note. A user's images are never dropped: a tool can produce its image again, a user's
- * cannot.
+ * cannot. An image file the model read counts as a tool image: it can read the file
+ * again.
  */
 export function pruneComputerScreenshotContext(
   messages: Message[],
@@ -119,7 +121,11 @@ export function pruneComputerScreenshotContext(
         }),
         {
           type: "text",
-          text: isComputerScreenshot(message) ? SCREENSHOT_REMOVED_NOTE : TOOL_IMAGE_REMOVED_NOTE,
+          text: isImageFileDetails(message.details)
+            ? IMAGE_FILE_REMOVED_NOTE
+            : isComputerScreenshot(message)
+              ? SCREENSHOT_REMOVED_NOTE
+              : TOOL_IMAGE_REMOVED_NOTE,
         },
       ],
     };
@@ -151,10 +157,21 @@ function isToolImageMessage(message: Message | undefined): message is ToolResult
 
 function isComputerScreenshot(message: ToolResultMessage): boolean {
   const details = message.details;
+  return (
+    Boolean(
+      details &&
+        typeof details === "object" &&
+        "frameId" in details &&
+        typeof (details as { frameId?: unknown }).frameId === "string",
+    ) || isImageFileDetails(details)
+  );
+}
+
+/** read_file marks the image files it shows, so they are trimmed like screenshots. */
+function isImageFileDetails(details: unknown): boolean {
   return Boolean(
     details &&
       typeof details === "object" &&
-      "frameId" in details &&
-      typeof (details as { frameId?: unknown }).frameId === "string",
+      (details as { imageFile?: unknown }).imageFile === true,
   );
 }

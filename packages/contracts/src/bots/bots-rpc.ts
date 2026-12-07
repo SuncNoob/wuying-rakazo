@@ -87,7 +87,16 @@ export const botsRpc = {
         }),
       )
       .output(BotSchema),
-    setComputer: oc.input(z.object({ botId: Id, mode: ComputerModeSchema })).output(BotSchema),
+    setComputer: oc
+      .input(
+        z.object({
+          botId: Id,
+          mode: ComputerModeSchema,
+          /** Null for the default computers; omitted keeps the bot's choice. */
+          cloudComputerId: Id.nullable().optional(),
+        }),
+      )
+      .output(BotSchema),
     archive: oc.input(botId).output(z.object({ ok: z.literal(true) })),
     restore: oc.input(botId).output(z.object({ ok: z.literal(true) })),
     remove: oc

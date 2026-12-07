@@ -47,6 +47,7 @@ export * from "./computers/bot-computer-switch.js";
 export * from "./computers/computer-disk.js";
 export * from "./computers/computer-idle.js";
 export * from "./computers/computer-lifecycle.js";
+export * from "./computers/computer-mcp-credential.js";
 export type {
   ComputerProviderDefinition,
   SandboxProviderOptions,
@@ -316,6 +317,7 @@ export {
   vaultItemsUnderOlderKeys,
 } from "./secrets/vault/vault-values.js";
 export * from "./secrets/wrapped-env.js";
+export * from "./server/deployment-trim.js";
 export * from "./server/server-foundation.js";
 export * from "./storage/artifact-store-factory.js";
 export * from "./storage/artifacts.js";
@@ -340,6 +342,7 @@ export * from "./tools/fleet-tools.js";
 export { isLazyCatalogControlRoute } from "./tools/lazy-tool-catalog.js";
 export * from "./tools/schedule-tools.js";
 export * from "./tools/skill-tools.js";
+export * from "./voice/voice-connection.js";
 export * from "./voice/voice-factory.js";
 export { VoiceProviderRefusedError, VoiceProviderUnavailableError } from "./voice/voice-http.js";
 export * from "./voice/voice-model-connection.js";

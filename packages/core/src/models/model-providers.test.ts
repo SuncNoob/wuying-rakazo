@@ -29,12 +29,12 @@ it("counts only bots that pick both a provider and a model", () => {
 });
 
 describe("popularModelProvidersFirst", () => {
-  it("lists the popular providers in curated order first, then the rest by name", () => {
+  it("lists the compatible provider, then the popular ones, then the rest by name", () => {
     const providers = [
       { id: "openai-compatible", name: "OpenAI-compatible" },
       { id: "azure", name: "Azure OpenAI" },
       { id: "google", name: "Google" },
-      { id: "openai-compatible", name: "Ollama Cloud" },
+      { id: "openai-compatible", name: "Ollama Cloud", preset: true },
       { id: "groq", name: "Groq" },
       { id: "openrouter", name: "OpenRouter" },
       { id: "openai-codex", name: "ChatGPT" },
@@ -42,17 +42,17 @@ describe("popularModelProvidersFirst", () => {
     expect(
       popularModelProvidersFirst(
         providers,
-        (provider) => provider.id,
+        (provider) => ("preset" in provider ? "" : provider.id),
         (provider) => provider.name,
       ).map((provider) => provider.name),
     ).toEqual([
+      "OpenAI-compatible",
       "ChatGPT",
       "OpenRouter",
       "Google",
       "Azure OpenAI",
       "Groq",
       "Ollama Cloud",
-      "OpenAI-compatible",
     ]);
   });
 });

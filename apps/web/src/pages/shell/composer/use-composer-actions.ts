@@ -19,6 +19,8 @@ import {
 import type { ComposerMention } from "@rakazo/core";
 import {
   applyThreadSendReceipt,
+  attachmentComputerPath,
+  attachmentScreenUploadName,
   attachmentsForThread,
   canRetryRun,
   foldPeerReplies,
@@ -44,6 +46,7 @@ import {
   withPendingSends,
 } from "../../../lib/composer/pending-send";
 import { canPrepareImage, prepareImage } from "../../../lib/composer/prepare-image";
+import { sendThroughScreen } from "../../../lib/computers/computer-screen-upload";
 import type { PageSession } from "../../../lib/pages/pages";
 import { requestBrowserNotificationPermission } from "../../../lib/platform/browser-notifications";
 import { useSave, useSpaceQueries } from "../../../lib/query/query";
@@ -365,10 +368,6 @@ export function useComposerActions({
           continue;
         }
         const mimeType = inferAttachmentMimeType(file.name, file.type);
-        if (!mimeType) {
-          skipped.push(file.name);
-          continue;
-        }
         next.push({
           // A client id, not file metadata: two picks of equal metadata are separate attachments.
           id: newClientId(),
@@ -532,9 +531,6 @@ export function useComposerActions({
             continue;
           }
           const mimeType = inferAttachmentMimeType(pending.file.name, pending.file.type);
-          if (!mimeType) {
-            throw new Error(t`Unsupported file type: ${pending.file.name}`);
-          }
           const file = await prepareImage(pending.file);
           const contentBase64 = await readFileAsBase64(file);
           // Stable per pending attachment, so a retry under a new send nonce
@@ -561,6 +557,13 @@ export function useComposerActions({
           );
           uploaded.set(pending.file, artifact.id);
           artifactIds.push(artifact.id);
+          // An open cloud desktop screen sends it to the desktop now, under the name the run looks for.
+          if (botTarget) {
+            const name = attachmentScreenUploadName(
+              attachmentComputerPath(artifact.id, artifact.mimeType),
+            );
+            sendThroughScreen(botTarget, new File([file], name, { type: artifact.mimeType }));
+          }
         }
         const payload = {
           ...(groupTarget ? { groupId: groupTarget } : { botId: botTarget! }),
