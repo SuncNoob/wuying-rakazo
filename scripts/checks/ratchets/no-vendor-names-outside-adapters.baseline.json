@@ -4,7 +4,7 @@
   "apps/web/server/preview-middleware.ts": 3,
   "apps/web/server/screen-proxy.ts": 1,
   "apps/web/src/components/computers/ComputerProviderSettings.tsx": 23,
-  "apps/web/src/lib/docs-url.ts": 1,
+  "apps/web/src/pages/docs/docs-nav.ts": 4,
   "apps/web/src/pages/welcome-badge.tsx": 1,
   "apps/web/src/pages/welcome-copy.ts": 9,
   "packages/adapter-kit/src/types.ts": 1,

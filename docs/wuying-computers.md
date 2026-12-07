@@ -1,6 +1,6 @@
 # Wuying cloud computers
 
-[English](./wuying-computers.md) | [简体中文](./wuying-computers.zh-CN.md)
+[English](./wuying-computers.md) | [简体中文](./zh-CN/wuying-computers.md)
 
 Bots can use an existing [Wuying (无影)](https://www.aliyun.com/product/ecs/gws) Windows or Linux
 cloud computer as their computer. They run commands (PowerShell on Windows, the desktop's shell on

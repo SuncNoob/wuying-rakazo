@@ -2,7 +2,6 @@ import { useLingui } from "@lingui/react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { WindowChrome } from "../components/WindowChrome";
-import { docsUrl } from "../lib/docs-url";
 import { setUiLocale } from "../lib/locale/i18n";
 import { desktopBridge } from "../lib/platform/desktop";
 import { BadgeStage } from "./welcome-badge";
@@ -104,14 +103,9 @@ export function WelcomePage() {
             </button>
           ))}
         </fieldset>
-        <a
-          href={docsUrl(language === "zh")}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="rk-header-link app-no-drag"
-        >
+        <Link to="/docs" className="rk-header-link app-no-drag">
           {COPY.docs[language]}
-        </a>
+        </Link>
         <Link to="/sign-in" className="rk-button rk-button-quiet app-no-drag">
           {COPY.signIn[language]}
         </Link>
@@ -202,9 +196,7 @@ export function WelcomePage() {
         <a href="https://github.com/elie222/rakazo" target="_blank" rel="noopener noreferrer">
           {COPY.openSource[language]}
         </a>
-        <a href={docsUrl(language === "zh")} target="_blank" rel="noopener noreferrer">
-          {COPY.docs[language]}
-        </a>
+        <Link to="/docs">{COPY.docs[language]}</Link>
       </footer>
     </div>
   );

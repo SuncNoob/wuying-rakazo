@@ -906,6 +906,8 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   );
 });
 
+export type { DocCallout, DocMarkdownProps } from "./doc-markdown.web";
+export { DocMarkdown, docHeadingId, docHeadings } from "./doc-markdown.web";
 export type { ChatMarkdownProps, LinkFavicons } from "./markdown";
 export {
   LinkFaviconsContext,

@@ -1,6 +1,6 @@
 # 无影云电脑
 
-[English](./wuying-computers.md) | [简体中文](./wuying-computers.zh-CN.md)
+[English](../wuying-computers.md) | 简体中文
 
 Bot 可以把一台现有的[无影云电脑](https://www.aliyun.com/product/ecs/gws)（Windows 或 Linux）当作自己的电脑：
 在上面执行命令（Windows 上是 PowerShell，Linux 上是云电脑自己的 shell）、读写文件、看屏幕、操作鼠标和键盘；你也可以在 Rakazo 里观看或接管屏幕。

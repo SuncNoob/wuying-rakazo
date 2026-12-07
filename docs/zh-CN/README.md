@@ -20,7 +20,7 @@
 - [例行任务](./routines.md)
 - [页面](./pages.md)
 - [Bot 的电脑](./computer.md)
-- [无影云电脑](../wuying-computers.zh-CN.md)
+- [无影云电脑](./wuying-computers.md)
 - [记忆](./memory.md)
 - [技能](./skills.md)
 - [审批](./approvals.md)

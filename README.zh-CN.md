@@ -2,7 +2,7 @@
 
 [English](./README.md) | [简体中文](./README.zh-CN.md) | [日本語](./README.ja.md)
 
-> **无影版。** 本仓库是 [Rakazo](https://github.com/elie222/rakazo) 加上对[阿里云无影云电脑](./docs/wuying-computers.zh-CN.md)
+> **无影版。** 本仓库是 [Rakazo](https://github.com/elie222/rakazo) 加上对[阿里云无影云电脑](./docs/zh-CN/wuying-computers.md)
 > （Windows 和 Linux）的支持：Bot 把云电脑当作自己的电脑。[rakazo.com.cn](https://rakazo.com.cn) 运行的就是这份代码。
 > 第一次用，先看 [rakazo.com.cn 快速上手](./docs/zh-CN/rakazo-com-cn.md)和[用 Token 连接模型](./docs/zh-CN/model-tokens.md)；
 > 全部中文文档见[文档目录](./docs/zh-CN/README.md)。
@@ -340,7 +340,7 @@ pnpm test:e2e
 - [移动端发布](./docs/mobile-release.md)
 - [性能测试](./docs/performance.md)
 - [管理机器人的机器人](./docs/fleet-management.md)
-- [无影云电脑](./docs/wuying-computers.zh-CN.md)
+- [无影云电脑](./docs/zh-CN/wuying-computers.md)
 
 ## 与其他产品对比
 

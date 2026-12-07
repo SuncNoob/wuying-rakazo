@@ -29,8 +29,6 @@ import {
 import { useLayoutEffect, useRef, useState } from "react";
 import { useSidebarUpdate } from "../../../components/DesktopUpdates";
 import { IconTooltip } from "../../../components/IconTooltip";
-import { docsUrl } from "../../../lib/docs-url";
-import { getActiveUiLocale } from "../../../lib/locale/i18n";
 import type { Organization } from "../../../lib/spaces/organizations";
 
 type Props = {
@@ -274,7 +272,7 @@ export function SidebarFooter({
             {docsHidden ? null : (
               <a
                 className={`${buttonVariants({ variant: "ghost", size: "lg" })} w-full justify-start gap-2.5 font-normal`}
-                href={docsUrl(getActiveUiLocale().startsWith("zh"))}
+                href="/docs"
                 target="_blank"
                 rel="noreferrer"
               >
